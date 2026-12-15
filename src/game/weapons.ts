@@ -2,7 +2,26 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { box } from "./models";
 
-export type WType = "sword" | "greatsword" | "dagger" | "dual" | "spear" | "hammer" | "bow";
+import { jobs, type WType } from './jobs';
+export type { WType } from './jobs';
+export type Base = 'sword'|'greatsword'|'dagger'|'dual'|'spear'|'hammer'|'bow';
+type Extra = Exclude<WType,Base>;
+// Name, animation family, power, reach, skill, rhythm, skill pattern.
+const profiles:Record<Extra,[string,Base,number,number,string,number,number]> = {
+  staff:['원소 지팡이','bow',23,24,'별빛 파동',1.24,5], book:['마법서','bow',14,19,'룬 폭풍',.78,9],
+  shield:['대방패','hammer',29,2.5,'방패 밀치기',.86,1], shortbow:['단궁','bow',12,21,'바람 연사',.68,4],
+  hunter:['사냥총','bow',39,37,'은빛 유성',1.85,1], moon:['쌍월도','dual',12,2.6,'초승달 춤',1.15,3],
+  lance:['기병창','spear',25,4.4,'질풍 찌르기',1.23,1],burst:['포격창','spear',24,3.8,'불꽃 분출',1.13,5],
+  aegis:['포격 방패','hammer',32,2.7,'폭렬 반동',1,7], horn:['전투 뿔피리','hammer',31,3.2,'울림 강타',1.04,2],
+  harp:['마법 하프','bow',16,22,'화음의 물결',.88,6], axe:['변형 도끼','greatsword',33,3.4,'도끼 회오리',1,3],
+  scythe:['변형 대낫','greatsword',28,3.9,'영혼 거두기',.9,2],bladeguard:['검방패','sword',15,2.4,'방패 연격',.82,1],
+  charge:['충전 검방패','sword',25,2.9,'전광 해방',1.22,2],glaive:['곤충 장대','spear',16,3.7,'반딧불 떼',.8,8],
+  katana:['태도','sword',21,3.1,'섬광 가르기',1,1],light:['경량 보우건','bow',15,29,'다중 섬광',.77,3],
+  repeater:['연발 석궁','bow',10,24,'파도 연사',.57,7],heavy:['중량 보우건','bow',34,34,'관통 유성',1.6,2],
+  cannon:['휴대포','bow',45,26,'화산 폭발',2,5],
+};
+function extra(t:WType):t is Extra {return t in profiles;}
+export function family(t:WType):Base {return extra(t)?profiles[t][1]:t;}
 export type Style = "h" | "v" | "thrust" | "spin" | "shot" | "slam";
 
 export type Swing = {
@@ -19,13 +38,13 @@ export type Swing = {
 };
 
 export type WeaponDef = {
-  type: WType; name: string; desc: string; hand: "one" | "two" | "dual" | "bow";
+  type: WType; name: string; desc: string; hand: "one" | "two" | "dual" | "bow" | "launcher";
   combo: Swing[]; skill: Swing; skillName: string; skillDesc: string; skillCd: number;
   weight: number; // hitstop seconds
   dodgeCd: number;
 };
 
-export const WEAPONS: Record<WType, WeaponDef> = {
+const originals: Record<Base, WeaponDef> = {
   sword: {
     type: "sword", name: "장검", desc: "균형 잡힌 3연격", hand: "one", weight: 0.07, dodgeCd: 0.18,
     combo: [
@@ -100,7 +119,28 @@ export const WEAPONS: Record<WType, WeaponDef> = {
   },
 };
 
-export const W_ORDER: WType[] = ["sword", "greatsword", "dagger", "dual", "spear", "hammer", "bow"];
+originals.spear.name='장창';
+originals.bow.name='장궁';
+originals.bow.skillName='부채꼴 사격';
+originals.sword.skillName='바람 베기';
+export const W_ORDER:WType[]=jobs.flatMap(j=>[j[1],j[2]]);
+export const WEAPONS = {...originals} as Record<WType,WeaponDef>;
+for(const type of W_ORDER){
+  if(!extra(type)) continue;
+  const [name,key,power,range,skillName,tempo,n]=profiles[type],base=originals[key];
+  const shot=key==='bow'||['burst','aegis','glaive'].includes(type);
+  const combo=base.combo.map(c=>({...c,dur:c.dur*tempo,a0:c.a0*tempo,a1:c.a1*tempo,dmg:Math.round(c.dmg*power/base.combo[0].dmg),range}));
+  const skill:Swing=shot?{...originals.bow.skill,arrows:n,spread:(n-1)*.12,range:Math.max(range,17),pierce:true,dmg:Math.ceil(100/Math.sqrt(n))}:
+    n===1?{...originals.sword.skill,range,dmg:55,kb:9}:
+    {...originals.greatsword.skill,range:range+1.6,arc:Math.PI,dmg:48,pull:n===2, tick:undefined};
+  const launcher=['hunter','light','heavy','repeater','cannon'].includes(type);
+  if(launcher){
+    const timing=type==='hunter'?.38:type==='repeater'?.24:type==='light'?.3:type==='heavy'?.44:.49;
+    combo.forEach(c=>{c.a0=c.dur*timing;c.a1=c.a0+.025});
+    skill.a0=skill.dur*timing;skill.a1=skill.a0+.025;
+  }
+  WEAPONS[type]={...base,hand:launcher?'launcher':base.hand,name,type,combo,skill,skillName,skillCd:5+Math.round(tempo),desc:`${key==='bow'?'원거리':'근거리'} · 사거리 ${range} · ${combo.length}연격`,skillDesc:shot?`빛줄기 ${n}개가 적을 관통해요`:n===1?'돌진해 적을 밀어내요':n===2?'회전하며 적을 끌어당겨요':'넓게 회전하며 주변을 공격해요'};
+}
 
 export const RARITY = [
   { name: "일반", color: "#d9dee3", mult: 1, glow: 0 },
@@ -110,15 +150,15 @@ export const RARITY = [
 ];
 
 /** every grade of every weapon is its own weapon: own name, own shape */
-export const VARIANT: Record<WType, [string, string, string, string]> = {
+export const VARIANT = {
   sword: ["무쇠 장검", "푸른 물결검", "흑요 룬검", "여명검 아우로라"],
   greatsword: ["벌목꾼 대검", "강철 처형검", "용뼈 대검", "태양 파쇄검"],
   dagger: ["사냥칼", "독사 송곳니", "밤그림자 단도", "공허의 송곳"],
   dual: ["쌍둥이 소검", "제비꼬리 쌍검", "월광 쌍월도", "폭풍 쌍검 라이엔"],
   spear: ["철촉 창", "기병 장창", "해일 삼지창", "천뢰창 벼락"],
   hammer: ["대장장이 망치", "돌주먹 망치", "가시 철퇴", "지진 망치 대지심장"],
-  bow: ["사냥꾼의 활", "숲지기 장궁", "뿔 합성궁", "별빛 활 시리우스"],
-};
+  bow: ["나무 장궁", "숲지기 장궁", "뿔 합성궁", "별빛 활 시리우스"],
+} as Record<WType,string[]>;
 
 export type Affix = "vamp" | "crit" | "swift" | "vigor" | "focus";
 export type Element = "fire" | "frost" | "shock";
@@ -138,15 +178,19 @@ export const ELEMENT: Record<Element, { name: string; desc: string; color: strin
 };
 
 /** legendary power: changes the weapon's skill */
-export const LEGEND: Record<WType, { name: string; desc: string }> = {
+export const LEGEND = {
   sword: { name: "검기 해방", desc: "돌진 베기 끝에 멀리 날아가는 검기를 날림" },
   greatsword: { name: "소용돌이", desc: "회전 베기가 더 넓어지고 적을 끌어당김" },
   dagger: { name: "그림자 연쇄", desc: "그림자 걸음이 다른 적에게 두 번 더 이어짐" },
   dual: { name: "무적 난무", desc: "칼날 폭풍 동안 피해를 받지 않고 더 빨리 움직임" },
   spear: { name: "낙뢰", desc: "관통 돌격이 끝난 자리에 번개가 내리꽂힘" },
   hammer: { name: "여진", desc: "대지 강타 뒤 충격파가 두 번 더 퍼짐" },
-  bow: { name: "연속 화살비", desc: "화살비를 세 번 연달아 쏨" },
-};
+  bow: { name: "연속 사격", desc: "부채꼴 사격을 세 번 연달아 사용" },
+} as Record<WType,{name:string;desc:string}>;
+for(const t of W_ORDER) if(extra(t)) {
+  VARIANT[t]=['여행자의','푸른 달의','황혼의','별을 품은'].map(prefix=>`${prefix} ${WEAPONS[t].name}`);
+  LEGEND[t]={name:`${WEAPONS[t].skillName} 증폭`,desc:'무기 기술 피해가 40% 증가해요'};
+}
 
 export type WeaponItem = { uid: number; type: WType; rarity: number; isNew?: boolean; affix?: Affix; element?: Element };
 
@@ -173,7 +217,7 @@ export function itemEffects(it: WeaponItem) {
 
 export const itemName = (it: WeaponItem) => VARIANT[it.type][it.rarity] ?? WEAPONS[it.type].name;
 /** headline attack number shown on cards: the first swing's damage */
-export const itemPower = (it: WeaponItem) => Math.round(WEAPONS[it.type].combo[0].dmg * RARITY[it.rarity].mult * (it.type === "dagger" || it.type === "dual" ? 2 : 1));
+export const itemPower = (it: WeaponItem) => Math.round(WEAPONS[it.type].combo[0].dmg * RARITY[it.rarity].mult);
 
 // ---------------------------------------------------------------- models
 
@@ -557,11 +601,77 @@ export function setBowDraw(g: THREE.Object3D, pull: THREE.Vector3 | null) {
   place(b.strB, bot, mid);
 }
 
-const BUILD: Record<WType, (r: number) => W> = { sword, greatsword, dagger, dual, spear, hammer, bow };
+const BUILD: Record<Base, (r: number) => W> = { sword, greatsword, dagger, dual, spear, hammer, bow };
+
+function relic(t:Extra,r:number){
+  const w=new W(),accent=glow(r?RARITY[r].color:jobs.find(j=>j[1]===t||j[2]===t)![6]),trim=r>1?GOLD():STEEL();
+  const plate=(size:number,z:number)=>{
+    w.rod(size,.14,DARK(),z,8);w.rod(size*.88,.08,trim,z+.08,8);w.gem(size*.45,accent,0,0,z+.15);
+  };
+  if(t==='shortbow'){const b=bow(r);b.g.scale.setScalar(.73);return b;}
+  if(t==='staff'||t==='glaive'||t==='lance'||t==='burst'){
+    w.rod(.05,2,WOOD(),.55);w.rod(.09,.18,trim,1.4);
+    if(t==='staff'){w.add(new THREE.TorusGeometry(.24,.035,5,12),trim,0,0,1.72,0,Math.PI/2);w.gem(.17,accent,0,0,1.72);}
+    if(t==='burst'){w.rod(.19,.6,DARK(),1.57);plate(.23,1.85);}
+    if(t==='lance') {w.rod(.24,1.55,SILVER(),1.19,7,.01);plate(.33,.4);}
+    if(t==='glaive') for(const side of [1,-1])w.blade([[0,0],[side*.29,.27],[side*.12,.58],[0,.4]],trim,1.38);
+  } else if(t==='book'){
+    w.box(.62,.13,.8,SILVER(),0,0,.31);for(const s of [-1,1]){w.box(.66,.04,.86,DARK(),0,s*.085,.31);w.gem(.17,accent,0,s*.09,.31)}w.box(.07,.22,.86,trim,-.29,0,.31);
+  } else if(t==='harp'){
+    w.blade([[-.42,0],[.42,0],[0,1.05]],trim,0,.05,[[0,.31,.21]]);for(let i=-2;i<=2;i++)w.box(.025,.5,.016,accent,0,0,.31+i*.075);
+  } else if(t==='shield'||t==='aegis'){
+    plate(.67,.12);if(t==='aegis')for(const s of [-1,1])w.gem(.22,accent,0,.44*s,.31);
+    else w.box(.15,1.6,.07,trim,0,0,.24);
+  } else if(t==='horn'){
+    w.rod(.085,1.15,GOLD(),.5,9,.4);w.rod(.44,.08,trim,1.1,10);w.rod(.35,.03,DARK(),1.15,10);w.gem(.16,accent,0,0,1.2);
+  } else if(t==='moon'||t==='katana'){
+    const len=t==='moon'?.8:1.5;
+    w.grip(.25);w.blade([[-.04,0],[.06,0],[.12,len*.6],[.32,len],[.02,len*.7]],SILVER(),0);w.rod(.15,.05,trim,.06);
+  } else if(t==='axe'||t==='scythe'){
+    w.rod(.05,1.85,WOOD(),.55);
+    const far=t==='axe'?.59:1.12;
+    w.blade([[0,.83],[.26,1],[far,.54],[.64,1.3],[0,1.56],[-.3,1.23]],trim,0,.1);w.gem(.19,accent,0,0,1.22);
+  } else if(t==='bladeguard'||t==='charge'){
+    w.g.add(sword(r).g);plate(t==='charge'?.42:.31,.18);
+  } else {
+    const size=t==='cannon'?.32:t==='heavy'?.23:t==='hunter'?.13:.095;
+    w.rod(size,1.05,DARK(),.33,8);plate(size*1.25,.87);
+    if(t!=='hunter'&&t!=='cannon')for(const side of [1,-1]){
+      w.box(.96,.07,.09,trim,0,0,.45+side*(t==='repeater'?.15:.02)).rotation.y=side*.25;
+    }
+    if(t==='hunter')w.box(.13,.24,.48,WOOD(),0,-.1,-.18);
+    if(t==='cannon')w.rod(.39,.14,trim,.33,8);
+  }
+  for(let i=0;i<=r;i++)w.gem(.065,accent,0,.08,.1+i*.13);
+  return w;
+}
 
 /** model of one weapon: grip at the origin, blade along +z */
 export function makeWeaponModel(type: WType, rarity: number) {
-  const w = BUILD[type](Math.max(0, Math.min(3, rarity)));
+  const w = extra(type)?relic(type,rarity):BUILD[type](Math.max(0, Math.min(3, rarity)));
+  const index=W_ORDER.indexOf(type),ink=glow(jobs[Math.floor(index/2)][6]),edge=GOLD();
+  const fin=(s:number,z:number,l:number,h:number)=>w.blade([[0,0],[s*h*.8,l*.24],[s*h,l],[s*h*.35,l*.63],[0,l*.53]],edge,z,.055);
+  switch(type){
+    case 'book':w.g.clear();for(const s of [-1,1]){const leaf=w.box(.43,.08,.59,SILVER(),s*.21,.08,.32);leaf.rotation.z=s*.23;w.box(.47,.06,.65,DARK(),s*.23,.015,.32).rotation.z=s*.23;for(let i=0;i<5;i++)w.box(.26,.013,.022,ink,s*.21,.136,.14+i*.082).rotation.z=s*.23}w.add(new THREE.TorusGeometry(.19,.018,6,20),edge,0,.38,.32);w.gem(.125,ink,0,.38,.32);break;
+    case 'harp':w.g.clear();for(const s of [-1,1]){w.blade([[0,0],[s*.28,.12],[s*.45,.9],[s*.29,1.04],[s*.18,.38]],edge,0,.12)}w.box(.13,.81,.08,WOOD(),0,0,.91);for(let i=-3;i<=3;i++)w.box(.026,.018,.76-Math.abs(i)*.08,ink,0,i*.081,.53+Math.abs(i)*.04);break;
+    case 'scythe':w.g.clear();w.rod(.055,2.34,DARK(),.57);w.blade([[-.28,1.45],[-.1,1.91],[.5,1.72],[1,1.25],[1.24,.55],[.83,1.06],[.35,1.29]],SILVER(),0,.085);w.blade([[0,1.5],[.5,1.53],[1,1.13],[.53,1.65]],ink,0);break;
+    case 'axe':for(const s of [-1,1])w.blade([[0,1.09],[s*.57,.74],[s*.72,1.11],[s*.65,1.65],[0,1.39]],STEEL(),0,.16);break;
+    case 'shield':w.g.clear();for(const s of [-1,1]){w.blade([[0,-.92],[s*.52,-.52],[s*.58,.63],[0,.85]],DARK(),0,.13).rotation.set(0,Math.PI/2,Math.PI/2,'ZYX')}w.box(.16,1.58,.14,edge,0,0,.15);w.box(1.03,.13,.16,edge,0,.25,.15);w.gem(.23,ink,0,.25,.24);break;
+    case 'aegis':for(let i=0;i<8;i++)w.gem(.155,edge,.63*Math.cos(i*.785),.63*Math.sin(i*.785),.17);break;
+    case 'horn':for(let j=0;j<4;j++)w.rod(.14+j*.065,.047,DARK(),.14+.22*j);w.add(new THREE.TorusGeometry(.25,.04,6,16),edge,0,-.23,.4,0,1.57);break;
+    case 'staff':for(const s of [-1,1])fin(s,1.28,.82,.35);w.add(new THREE.TorusGeometry(.32,.025,6,24),edge,0,0,1.74,0,1.57);break;
+    case 'glaive':for(const s of [-1,1])for(let i=0;i<2;i++)fin(s,1.12+.2*i,.45,.46-i*.1);break;
+    case 'moon':w.blade([[0,0],[-.18,.4],[.02,.88],[.46,1],[.07,.59]],ink,0);break;
+    case 'katana':w.grip(.52);w.rod(.18,.035,edge,.09);w.g.scale.z=1.19;break;
+    case 'light':case 'repeater':case 'heavy':for(const s of [-1,1]){w.box(.54,.093,.11,edge,.5*s,0,.42).rotation.y=s*.63;w.box(.78,.018,.018,ink,.37*s,0,.15).rotation.y=-s*.3}if(type==='heavy')w.box(.65,.37,.41,DARK(),0,0,.19);if(type==='repeater')for(let i=0;i<4;i++)w.box(.19,.05,.5,edge,0,.14+i*.07,.23);break;
+    case 'cannon':w.rod(.46,.27,edge,.83,12);w.rod(.35,.03,DARK(),.98,12);w.gem(.19,ink,0,0,1);break;
+    case 'hunter':w.box(.12,.15,1,WOOD(),0,-.14,.3);w.rod(.07,.46,edge,.13).position.y=.23;break;
+    case 'burst':for(let i=0;i<3;i++)w.rod(.23,.055,ink,1.34+i*.19);break;
+    case 'bow':case 'shortbow':for(const s of [-1,1])w.gem(.108,ink,0,.07,s*.5).scale.z=2;break;
+    case 'hammer':for(const s of [-1,1])fin(s,1,.51,.48);break;
+    case 'dagger':case 'dual':w.add(new THREE.TorusGeometry(.125,.034,6,16),edge,0,0,-.28,0,1.57);w.g.scale.y=1.4;break;
+    default:for(const s of [-1,1])fin(s,type==='spear'?1.28:.03,type==='greatsword'?.67:.34,type==='lance'?.45:.24);w.gem(.096,ink,0,0,.13);break;
+  }
   w.g.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
   return w.g;
 }
@@ -608,8 +718,10 @@ export function weaponThumb(type: WType, rarity: number) {
     // lay it diagonally: blade toward the top right
     const holder = new THREE.Group();
     holder.add(m);
-    if (type === "bow") m.rotation.set(0, Math.PI / 2, 0), (m.rotation.order = "YXZ"), holder.rotation.set(0, 0, -Math.PI / 4);
-    else m.rotation.set(-Math.PI / 2, 0, 0), holder.rotation.set(0.25, 0.5, -Math.PI / 4);
+    if(['shield','aegis','book','charge','bladeguard'].includes(type))holder.rotation.set(.54,-.46,.2);
+    else if(type==='dual'||type==='moon'){const other=m.clone();holder.add(other);other.rotation.x=m.rotation.x=-1.57;other.position.x=.26;m.position.x=-.26;holder.rotation.set(.18,1.12,-.53)}
+    else if (type === "bow"||type==='shortbow') m.rotation.set(0, Math.PI / 2, 0), (m.rotation.order = "YXZ"), holder.rotation.set(0, 0, -Math.PI / 4);
+    else m.rotation.set(-Math.PI / 2, 0, 0), holder.rotation.set(0.18, 1.18, -Math.PI / 4);
     holder.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(holder);
     const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());

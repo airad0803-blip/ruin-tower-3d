@@ -1,14 +1,11 @@
 import * as THREE from "three";
 import { groundH } from "./terrain";
 import { RARITY, makeWeaponModel, type WeaponItem } from "./weapons";
-import { HIDE_COLOR } from "./gear";
+
 
 export type Drop = {
-  kind: "orb" | "weapon" | "wood" | "hide" | "gold";
+  kind: "orb" | "weapon";
   item?: WeaponItem;
-  /** hide: region it came from; gold: how much */
-  reg?: number;
-  amount?: number;
   g: THREE.Group;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
@@ -23,10 +20,6 @@ const orbMat = new THREE.MeshBasicMaterial({ color: "#ff3b3b" });
 const orbGlowMat = new THREE.MeshBasicMaterial({ color: "#ff8a7a", transparent: true, opacity: 0.35, depthWrite: false });
 const beamGeo = new THREE.CylinderGeometry(0.14, 0.22, 7, 8, 1, true);
 const ringGeo = new THREE.RingGeometry(0.55, 0.75, 28);
-const hideGeo = new THREE.BoxGeometry(0.5, 0.06, 0.38, 2, 1, 2);
-const coinGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.05, 14);
-const coinMat = new THREE.MeshBasicMaterial({ color: "#ffd04a" });
-
 export class Loot {
   drops: Drop[] = [];
   constructor(private scene: THREE.Scene) {}
@@ -48,37 +41,6 @@ export class Loot {
     m.add(glow);
     g.add(m);
     this.add("orb", at, g, m, 40);
-  }
-
-  wood(at: THREE.Vector3) {
-    const g = new THREE.Group();
-    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.55, 6), new THREE.MeshLambertMaterial({ color: "#a8703f", flatShading: true }));
-    log.rotation.z = Math.PI / 2;
-    const holder = new THREE.Group();
-    holder.add(log);
-    g.add(holder);
-    this.add("wood", at, g, holder, 40);
-  }
-
-  hide(at: THREE.Vector3, reg: number) {
-    const g = new THREE.Group(), holder = new THREE.Group();
-    const pelt = new THREE.Mesh(hideGeo, new THREE.MeshLambertMaterial({ color: HIDE_COLOR[reg] ?? HIDE_COLOR[0], flatShading: true }));
-    pelt.rotation.set(0.5, 0, 0.3);
-    holder.add(pelt);
-    g.add(holder);
-    this.add("hide", at, g, holder, 60).reg = reg;
-  }
-
-  gold(at: THREE.Vector3, amount: number) {
-    const g = new THREE.Group(), holder = new THREE.Group();
-    for (let i = 0; i < Math.min(3, 1 + Math.floor(amount / 10)); i++) {
-      const c = new THREE.Mesh(coinGeo, coinMat);
-      c.rotation.x = Math.PI / 2;
-      c.position.set((i - 1) * 0.12, i * 0.08, 0);
-      holder.add(c);
-    }
-    g.add(holder);
-    this.add("gold", at, g, holder, 60).amount = amount;
   }
 
   weapon(at: THREE.Vector3, item: WeaponItem) {

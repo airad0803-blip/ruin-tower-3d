@@ -207,6 +207,7 @@ function arm(x: number, tier: number, skin: string, pal: BodyPal, top?: string) 
   el.add(cap(0.068, 0.16, tier >= 3 ? pal.sleeve : skin, 0, -0.1, 0));
   el.add(cap(0.085, 0.06, pal.bracer, 0, -0.22, 0));
   el.add(ball(0.075, skin, 0, -ARM.fore, 0, 1, 1.1, 1.05));
+  el.add(ball(.04,skin,.054,-ARM.fore+.02,.028),cap(.087,.036,'#edb75e',0,-.19,0),ball(.078,pal.bracer,0,0,0));
   g.add(el);
   return { g, el };
 }
@@ -340,6 +341,17 @@ export function makePlayer(look: Look, gear: Gear, opts: MakeOpts = {}): Rig {
   const head = ball(0.235, skin, 0, 0.94, 0, fem ? 0.96 : 1, 1.05, 1);
   buildHair(head, look.hair, HAIR_COLOR[look.hairColor] ?? HAIR_COLOR[1]);
   buildFace(head, look, skin);
+  head.scale.multiplyScalar(1.19);head.position.y+=.045;
+  const hair=HAIR_COLOR[look.hairColor];
+  if(look.hair<6)for(let i=-3;i<=3;i++){
+    const lock=new THREE.Mesh(new THREE.ConeGeometry(.056,.13+.04*Math.cos(i*2+look.hair),6),mat(i%2?hair:shift(hair,1.18)));
+    lock.position.set(i*.055,.144+.018*Math.abs(i),.211-i*i*.006);lock.rotation.set(.24,0,Math.PI+.32*Math.sin(look.hair+i*.45));head.add(lock);
+  }
+  for(const side of [-1,1]){
+    head.add(ball(.044,'#fff9e8',side*.085,-.002,.205,1.07,look.eyes===1?.47:1,.34));
+    head.add(ball(.009,'#fff',side*.085-.01,.009,.239));
+    if(!opts.extra)head.add(ball(.016,'#ffcb68',side*.239,-.041,.01,1,1.5,1));
+  }
   buildHeadGear(head, gear.head);
   if (opts.extra === "merchant" && !gear.head) {
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.03, 18), mat("#6a4a8a"));
@@ -383,6 +395,8 @@ export function makePlayer(look: Look, gear: Gear, opts: MakeOpts = {}): Rig {
   torso.add(wR, wL);
   const lL = leg(fem ? 0.14 : 0.15, gear.legs, gear.feet, skin, opts.bottom), lR = leg(fem ? -0.14 : -0.15, gear.legs, gear.feet, skin, opts.bottom);
   body.add(lL.g, lR.g);
+  for(const leg of [lL,lR]){leg.kn.add(ball(.1,'#513a36',0,-.395,.049,1.07,.62,1.6),cap(.105,.045,'#b58550',0,-.26,0))}
+  if(!opts.extra){const sash=box(.093,.71,.037,'#604136',0,.37,.208);sash.rotation.z=-.59;torso.add(sash,ball(.065,'#efbd66',.115,.54,.233,1,1,.45),ball(.243,opts.top??'#20636a',0,.672,0,1,.26,.88));}
   return { root, body, torso, head, armL: L.g, armR: R.g, elbowL: L.el, elbowR: R.el, legL: lL.g, legR: lR.g, kneeL: lL.kn, kneeR: lR.kn, cape, capeTip, wR, wL };
 }
 
@@ -390,4 +404,21 @@ export function makePlayer(look: Look, gear: Gear, opts: MakeOpts = {}): Rig {
 export function armColors(look: Look, gear: Gear) {
   const pal = BODY[gear.body] ?? BODY[0], skin = SKIN[look.skin] ?? SKIN[1];
   return { skin, sleeve: pal.sleeve === "skin" ? skin : pal.sleeve, fore: gear.body >= 3 ? pal.sleeve : skin, bracer: pal.bracer };
+}
+
+export function uniform(r:Rig,id:number,tint?:string){
+ const old=r.torso.getObjectByName('uniform');if(old)old.removeFromParent();
+ const g=new THREE.Group();g.name='uniform';r.torso.add(g);
+ const color=tint||['#326180','#603fa2','#33475a','#397653','#855530','#96415e','#9c4637','#584043','#1f817b','#894c1f','#344984','#704092','#18737a','#644338'][id];
+ const gold='#edc376',plate=[0,2,6,7,10,13].includes(id),robe=[1,8,11].includes(id);
+ for(const d of [-1,1]){
+  const size=plate?.187:.128;
+  const pad=ball(size,d===1||plate?color:gold,d*.327,.617,0,1.16,.76,1.22);g.add(pad);
+  if(plate)g.add(ball(size,gold,d*.327,.592,0,1.2,.52,1.24));
+  const fabric=box(robe?.35:.18,robe?.91:.48,.05,color,d*.132,.07,-.244);fabric.rotation.z=d*(robe?.16:.27);fabric.rotation.x=.17;g.add(fabric);
+  if([3,4,12].includes(id))g.add(box(.19,.23,.12,color,d*.23,.064,.12),box(.16,.045,.13,gold,d*.23,.088,.12));
+ }
+ g.add(ball(.275,color,0,.657,0,1,.28,.89),ball(.068,gold,0,.646,.27,1,1,.4));
+ for(let j=0;j<1+id%4;j++){const pin=box(.042,.20+j*.05,.04,gold,.34+j*.047,.68,-.06);pin.rotation.z=-.42;g.add(pin)}
+ if(robe){const hood=new THREE.Mesh(new THREE.ConeGeometry(.39,.56,9),mat(color));hood.position.set(0,1.45,-.06);hood.rotation.x=-.28;g.add(hood,ball(.425,gold,0,1.199,0,1,.07,1))}
 }

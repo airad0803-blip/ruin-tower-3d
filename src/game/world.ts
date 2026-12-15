@@ -23,6 +23,13 @@ export function buildWorld(scene: THREE.Scene, phys: Physics, q: Quality) {
   swamp.position.set(-104, SWAMP_Y, -28);
   scene.add(swamp);
 
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(380,160),makeWaterMat('#16758a','#65e1df'));
+  sea.rotation.x=-Math.PI/2;sea.position.set(0,-.06,124);scene.add(sea);
+  for(let n=0;n<31;n++)scene.add(M.box(4.55,.16,.59,n%3?'#ad7950':'#96643d',0,.14,-3-n*.58));
+  for(const side of [-1,1])for(let n=0;n<8;n++){
+    const post=M.box(.24,1.4,.24,'#83512e',side*2.25,.73,-3-n*2.5);scene.add(post);
+    if(n<7)scene.add(M.box(.15,.17,2.6,'#a17446',side*2.25,1.25,-4.25-n*2.5));
+  }
   // trees
   const trees: Tree[] = treeSpots().map((t, id) => {
     const y = groundH(t.x, t.z);
@@ -41,6 +48,14 @@ export function buildWorld(scene: THREE.Scene, phys: Physics, q: Quality) {
   });
 
   // lumpy rocks, coloured by region, drawn as a few instanced batches
+  const rocks: THREE.Vector3[] = [];
+  const slots:{batch:THREE.InstancedMesh;slot:number;matrix:THREE.Matrix4}[]=[];
+  const hidden=new THREE.Matrix4().makeScale(0,0,0);
+  function showRock(index:number,visible:boolean){
+    const ref=slots[index];if(!ref)return;
+    ref.batch.setMatrixAt(ref.slot,visible?ref.matrix:hidden);
+    ref.batch.instanceMatrix.needsUpdate=true;
+  }
   const rockCol = [["#a7a196", "#b9b3a6"], ["#6f6c5e", "#7d7a69"], ["#b0603f", "#c77a52"], ["#9aa1ad", "#b5bcc7"]];
   const r = rng(11);
   const rockMat = new THREE.MeshLambertMaterial({ flatShading: true });
@@ -50,11 +65,12 @@ export function buildWorld(scene: THREE.Scene, phys: Physics, q: Quality) {
   for (let i = 0; i < 1400 && counts.reduce((a, b) => a + b) < 470; i++) {
     const x = BOUNDS.x0 + r() * (BOUNDS.x1 - BOUNDS.x0), z = BOUNDS.z0 + r() * (BOUNDS.z1 - BOUNDS.z0), s = 0.4 + r() * 1.2;
     if (Math.hypot(x - HOME.x, z - HOME.z) < 9 || Math.hypot(x - ARENA.x, z - ARENA.z) < 17 || Math.hypot(x - RUINS.x, z - RUINS.z) < RUINS.r + 3 || Math.abs(x) < 5 && z > -60 || inTown(x, z)) continue;
-    if (pathDist(x, z) < 2.2 || mountainAmt(x, z) > 2) continue;
+    if (z>43||Math.hypot(x+32,z+66)<4||Math.hypot(x+38,z+59)<3||pathDist(x, z) < 2.2 || mountainAmt(x, z) > 2) continue;
     const reg = regionAt(x, z), b = i % batches.length;
     if (counts[b] >= 160) continue;
     const big = reg === 2 && r() < 0.3 ? 1.8 : 1;
     mtx.compose(v.set(x, groundH(x, z) + s * 0.25 * big, z), quat.setFromEuler(eul.set(r() * 3, r() * 3, r() * 3)), sc.set(s * big, s * (0.6 + r() * 0.5) * big, s * big));
+    rocks.push(v.clone());slots.push({batch:batches[b],slot:counts[b],matrix:mtx.clone()});
     batches[b].setMatrixAt(counts[b], mtx);
     batches[b].setColorAt(counts[b], col.set(rockCol[reg][i % 2]).multiplyScalar(0.9 + r() * 0.2));
     counts[b]++;
@@ -175,7 +191,7 @@ export function buildWorld(scene: THREE.Scene, phys: Physics, q: Quality) {
 
   const ruins = buildRuins(scene, phys);
 
-  return { sky, swamp, ruins, trees, clouds, water, fire, fireLight, pedestal, homeCrystal, beacon, seal, sealMat, sealCol, chest, next, mist };
+  return { sky, swamp, ruins, rocks, showRock, trees, clouds, water, fire, fireLight, pedestal, homeCrystal, beacon, seal, sealMat, sealCol, chest, next, mist };
 }
 export type World = ReturnType<typeof buildWorld>;
 
@@ -200,7 +216,7 @@ function buildRuins(scene: THREE.Scene, phys: Physics) {
     cap.position.set(cx, y + h + 0.1, cz);
     cap.rotation.y = -a;
     scene.add(cap);
-    phys.boxes.add(makeBox(cx, cz, 0.7, w / 2, -a, g - 2, y + h, h < 2.2));
+    phys.boxes.add(makeBox(cx, cz, 0.7, w / 2, -a, g - 2, y + h, true));
   }
   for (let k = 0; k < 4; k++) {
     const a = Math.PI / 4 + (k * Math.PI) / 2;
@@ -211,21 +227,21 @@ function buildRuins(scene: THREE.Scene, phys: Physics) {
     const top = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.5, 12), M.mat("#f2f6fa"));
     top.position.set(cx, y + h - 0.8, cz);
     scene.add(t, top);
-    phys.circles.add({ x: cx, z: cz, r: 2.3, y0: y - 3, y1: y + h, walk: false, on: true });
+    phys.circles.add({ x: cx, z: cz, r: 2.3, y0: y - 3, y1: y + h, walk: true, on: true });
   }
   // a cracked throne at the back
   const throne = new THREE.Group();
   throne.add(M.box(3, 0.6, 2, "#6f7886", 0, 0.3, 0), M.box(3, 3.4, 0.6, "#7a8392", 0, 2, -0.8), M.box(0.5, 1.4, 1.6, "#7a8392", -1.3, 1.2, 0), M.box(0.5, 1.4, 1.6, "#7a8392", 1.3, 1.2, 0));
   throne.position.set(RUINS.x, y, RUINS.z - RUINS.r + 3);
   scene.add(throne);
-  phys.boxes.add(makeBox(RUINS.x, RUINS.z - RUINS.r + 2.6, 1.6, 1.1, 0, y - 1, y + 3.6, false));
+  phys.boxes.add(makeBox(RUINS.x, RUINS.z - RUINS.r + 2.6, 1.6, 1.1, 0, y - 1, y + 3.6, true));
   // banners on the gate posts
   const gateY = groundH(RUINS.x, RUINS.z + R);
   for (const sx of [-1, 1]) {
     const post = M.box(1.2, 6, 1.2, "#7d8592", RUINS.x + sx * 4.6, gateY + 3, RUINS.z + R);
     const flag = M.box(1.0, 2.4, 0.08, "#4f6a9e", RUINS.x + sx * 4.6, gateY + 4.2, RUINS.z + R + 0.66);
     scene.add(post, flag);
-    phys.boxes.add(makeBox(RUINS.x + sx * 4.6, RUINS.z + R, 0.6, 0.6, 0, gateY - 2, gateY + 6, false));
+    phys.boxes.add(makeBox(RUINS.x + sx * 4.6, RUINS.z + R, 0.6, 0.6, 0, gateY - 2, gateY + 6, true));
   }
   return { throne };
 }

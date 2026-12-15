@@ -240,30 +240,6 @@ export function makeChest() {
   return { g, lid };
 }
 
-export const PIECE_SIZE = {
-  floor: { w: 2, h: 0.3, d: 2 },
-  plank: { w: 2, h: 0.22, d: 1.6 },
-  wall: { w: 2, h: 2.5, d: 0.24 },
-};
-
-export function makePiece(type: "floor" | "wall" | "plank") {
-  const s = PIECE_SIZE[type];
-  if (type === "floor") {
-    const g = new THREE.Group();
-    for (let i = 0; i < 4; i++) g.add(box(0.48, s.h, 1.96, i % 2 ? "#c48a4f" : "#b77c44", -0.75 + i * 0.5, -s.h / 2, 0));
-    return g;
-  }
-  if (type === "plank") {
-    const g = new THREE.Group();
-    for (let i = 0; i < 4; i++) g.add(box(0.46, s.h, 1.6, i % 2 ? "#d39a5a" : "#c48a4f", -0.75 + i * 0.5, -s.h / 2, 0));
-    g.add(box(0.12, 0.14, 1.66, "#7a4f2c", -0.9, -s.h - 0.02, 0), box(0.12, 0.14, 1.66, "#7a4f2c", 0.9, -s.h - 0.02, 0));
-    return g;
-  }
-  const g = new THREE.Group();
-  for (let i = 0; i < 5; i++) g.add(box(1.96, 0.48, s.d, i % 2 ? "#b77c44" : "#a86f3c", 0, 0.25 + i * 0.5, 0));
-  g.add(box(0.2, s.h, s.d + 0.08, "#7a4f2c", -0.9, s.h / 2, 0), box(0.2, s.h, s.d + 0.08, "#7a4f2c", 0.9, s.h / 2, 0));
-  return g;
-}
 
 export function makeSky() {
   const geo = new THREE.SphereGeometry(650, 32, 16);

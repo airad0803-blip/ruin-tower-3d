@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export const START = { x: 0, z: 34 };
+export const START = { x: 0, z: 49 };
 export const HOME = { x: 0, z: 40 };
 /** the ruined tower and its guardian, in the north-west of the forest */
 export const ARENA = { x: -46, z: -82, r: 15 };
@@ -18,7 +18,11 @@ export const FORD_X = 54;
 export const WATER_Y = -11;
 export const SWAMP_Y = -0.75;
 export const PLATEAU = 4;
-export const BOUNDS = { x0: -132, x1: 132, z0: -210, z1: 64 };
+export const BOUNDS = { x0: -72, x1: 72, z0: -116, z1: 56 };
+export const WIND = [
+  {name:'표류 해안',x:4,z:38}, {name:'푸른샘 마을',x:6,z:-34},
+  {name:'숲의 갈림길',x:-32,z:-62},
+];
 
 /** gaps in the ridges between regions */
 export const PASS = { west: { x: -77, z: 8 }, east: { x: 77, z: -24 }, north: { x: 24, z: -122 } };
@@ -31,7 +35,7 @@ export const MESAS = [
 
 export type RegionId = 0 | 1 | 2 | 3;
 export const REGIONS = [
-  { id: 0, name: "시작의 숲", diff: "쉬움", color: "#7bd16a", lv: [1, 3] },
+  { id: 0, name: "아르카디아", diff: "쉬움", color: "#7bd16a", lv: [1, 3] },
   { id: 1, name: "안개 호수와 습지", diff: "보통", color: "#5fc6c9", lv: [4, 7] },
   { id: 2, name: "붉은 바위 고원", diff: "어려움", color: "#ff8a4c", lv: [8, 11] },
   { id: 3, name: "북쪽 설원과 옛 성터", diff: "가장 어려움", color: "#b9a6ff", lv: [12, 15] },
@@ -92,7 +96,8 @@ const gap = (v: number, c: number) => smooth(6, 11, Math.abs(v - c));
 
 /** how far into a mountain (0 = walkable land) */
 export function mountainAmt(x: number, z: number) {
-  const outer = Math.max(Math.abs(x) - 128, z - 60, -z - 204, 0);
+  if(x>450)return Math.max(0,Math.hypot(x-Math.round(x/900)*900,z)-53);
+  const outer = Math.max(Math.abs(x) - 144, z - 68, -z - 212, 0);
   const ridgeW = z > -126 ? Math.max(0, 7 - Math.abs(x - PASS.west.x)) * gap(z, PASS.west.z) : 0;
   const ridgeE = z > -126 ? Math.max(0, 7 - Math.abs(x - PASS.east.x)) * gap(z, PASS.east.z) : 0;
   const ridgeN = Math.max(0, 7 - Math.abs(z - PASS.north.z)) * gap(x, PASS.north.x);
@@ -131,6 +136,9 @@ function rawH(x: number, z: number) {
   const k = (1 - smooth(c.hw, c.hw + c.wall, d)) * (1 - smooth(68, 76, Math.abs(x)));
   h = lerp(h, floorY, k);
   if (c.ford > 0.3 && k > 0.1) h += 0.3 * Math.sin(x * 1.3) * Math.cos(z * 1.1) * c.ford;
+  h=lerp(h,.2,(1-smooth(2.5,5,Math.abs(x)))*(1-smooth(9,15,Math.abs(z+12))));
+  if(z< -14 && z> -37)h=lerp(h,.2+3.8*smooth(-14,-23,z),(1-smooth(3.4,8,Math.abs(x)))*smooth(-14,-18,z));
+  if(z>41)h=lerp(h,.3-.045*(z-45)-smooth(54,65,z)*3,smooth(41,46,z));
   return h;
 }
 
@@ -140,6 +148,11 @@ const hAt = (i: number, j: number) => H[clamp(j, 0, NZ) * (NX + 1) + clamp(i, 0,
 
 /** height of the rendered terrain surface (same triangles as the mesh) */
 export function groundH(x: number, z: number) {
+  if(x>450){
+    const i=Math.round(x/900),u=x-i*900,r=Math.hypot(u,z);
+    const relief=i===6?5*smooth(15,3,z)-3*smooth(-5,-23,z):i===7?6*smooth(34,14,z)-4*smooth(0,-22,z):i===8?1.8*Math.cos(u*.18)*smooth(-12,8,z):0;
+    return relief+1+Math.sin(u*.14+i)*Math.cos(z*.13)*.85+Math.sin(z*.17+u*.08)*.45+smooth(14,45,-z)*2-smooth(54,64,r)*6;
+  }
   const fx = (x - X0) / CELL, fz = (z - Z0) / CELL;
   const i = Math.floor(fx), j = Math.floor(fz);
   const u = fx - i, v = fz - j;
@@ -201,6 +214,7 @@ export function colorAt(x: number, z: number, h: number, g: number, out: THREE.C
   // cobbled plaza and castle yard
   const tw = Math.max(1 - smooth(TOWN.r * 0.45, TOWN.r * 0.55, Math.hypot(x - TOWN.x, z - TOWN.z)), 1 - smooth(CASTLE.r - 1, CASTLE.r + 1, Math.max(Math.abs(x - CASTLE.x), Math.abs(z - CASTLE.z))));
   if (tw > 0) out.lerp(tc.copy(P.dirtB).lerp(P.stone, 0.55).multiplyScalar(0.92 + n * 0.12), tw);
+  if(z>39)out.lerp(P.sand,smooth(39,46,z));
   return out;
 }
 
@@ -309,16 +323,21 @@ export function treeSpots() {
   const want = [0, 75, 45, 80];
   const got = [0, 0, 0, 0];
   for (let n = 0; n < 9000; n++) {
-    const x = BOUNDS.x0 + 4 + r2() * (BOUNDS.x1 - BOUNDS.x0 - 8), z = BOUNDS.z0 + 4 + r2() * (BOUNDS.z1 - BOUNDS.z0 - 8);
+    const x = -128+r2()*256, z = -206+r2()*266;
     const reg = regionAt(x, z);
     const s = 0.8 + r2() * 0.55;
     if (reg === 0 || got[reg] >= want[reg]) continue;
-    if (mountainAmt(x, z) > 0.6 || pathDist(x, z) < 3.4 || slopeAt(x, z) > 0.55) continue;
+    if (z < -204.6 || mountainAmt(x, z) > 0.6 || pathDist(x, z) < 3.4 || slopeAt(x, z) > 0.55) continue;
     if (reg === 1 && groundH(x, z) < SWAMP_Y + 0.3) continue;
     if (Math.hypot(x - RUINS.x, z - RUINS.z) < RUINS.r + 9) continue;
     if (out.some((t) => Math.hypot(t.x - x, t.z - z) < (reg === 2 ? 7 : 4.5))) continue;
     got[reg]++;
     out.push({ x, z, kind: reg === 1 ? 2 : reg === 2 ? 3 : 4, s });
   }
-  return out;
+  for(let i=0;i<24;i++) for(const side of [-1,1]){
+    const x=side*(134+r2()*8), z=-204+i*11;
+    out.push({x,z,kind:z<-122?4:side<0?2:3,s:.8+r2()*.6});
+  }
+  for(const t of out) if(WIND.some(w=>Math.hypot(w.x-t.x,w.z-t.z)<4)) t.x+=5;
+  return out.filter(t=>t.z<43&&Math.hypot(t.x+32,t.z+66)>4&&Math.hypot(t.x+38,t.z+59)>3&&Math.hypot(t.x-23,t.z-28)>2);
 }

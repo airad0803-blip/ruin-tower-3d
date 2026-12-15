@@ -1,3 +1,4 @@
+import {Dices,Compass} from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent as RPE } from "react";
 import * as THREE from "three";
 import {
@@ -15,7 +16,7 @@ export default function CharMaker({ initial, gear, mode, onDone, onCancel }: {
   initial: Look | null; gear: Gear; mode: "start" | "barber";
   onDone: (l: Look) => void; onCancel?: () => void;
 }) {
-  const [look, setLook] = useState<Look>(() => initial ?? randomLook());
+  const [look, setLook] = useState<Look>(() => initial ?? {...defaultLook(),name:'하준',hair:1,hairColor:1,eyes:2,eyeColor:2});
   const [tab, setTab] = useState<Tab>("base");
   const canRef = useRef<HTMLCanvasElement>(null);
   const viewRef = useRef<{ set: (l: Look) => void; drag: (dx: number) => void } | null>(null);
@@ -36,10 +37,10 @@ export default function CharMaker({ initial, gear, mode, onDone, onCancel }: {
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
     const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-    let root: THREE.Group | null = null, yaw = 0.5, spin = true, t = 0, raf = 0, last = performance.now();
+    let root: THREE.Group | null = null, yaw = .24, spin = false, t = 0, raf = 0, last = performance.now();
     const set = (l: Look) => {
       if (root) { scene.remove(root); root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }
-      const rig = makePlayer(l, gear);
+      const rig = makePlayer(l, gear,{top:'#267072',bottom:'#36495c'});
       hang(rig.armR, rig.elbowR, 0.05, 0.3);
       hang(rig.armL, rig.elbowL, 0.05, 0.3);
       rig.armR.rotation.z = -0.12;
@@ -47,15 +48,17 @@ export default function CharMaker({ initial, gear, mode, onDone, onCancel }: {
       root = rig.root;
       scene.add(root);
     };
+    let width=0,height=0;
     const resize = () => {
       const w = c.clientWidth, h = c.clientHeight;
-      if (!w || !h) return;
+      if (!w || !h || (width===w&&height===h)) return;
+      width=w;height=h;
       renderer.setSize(w, h, false);
       cam.aspect = w / h;
       // fit the whole body in tall and wide boxes alike
-      const fit = Math.max(5.4, 5.4 / cam.aspect * 0.7);
+      const fit = Math.max(5.85, 5.85 / cam.aspect * 0.7);
       cam.position.set(0, 1.3, fit);
-      cam.lookAt(0, 1.02, 0);
+      cam.lookAt(0, 1.12, 0);
       cam.updateProjectionMatrix();
     };
     const loop = (now: number) => {
@@ -96,23 +99,24 @@ export default function CharMaker({ initial, gear, mode, onDone, onCancel }: {
   return (
     <div className="absolute inset-0 grid place-items-center bg-[#16303a]/60 p-3" onPointerDown={(e) => e.stopPropagation()}>
       <div className="menu maker flex w-[min(900px,97vw)] flex-col p-4" role="dialog" aria-label="캐릭터 꾸미기">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-game text-2xl">{mode === "start" ? "나의 모험가 만들기" : "미용실 거울"}</h2>
-          <button className="mbtn" onClick={shuffle}>무작위</button>
+        <div className="maker-heading flex items-center justify-between gap-3">
+          <h2 className="font-game text-2xl">{mode === "start" ? <><strong><Compass size={28}/>에테르: 잊혀진 대지</strong>모험가 만들기</> : "미용실 거울"}</h2>
+          <button className="mbtn" onClick={shuffle}><Dices size={18}/> 무작위</button>
         </div>
         <div className="maker-body mt-3 grid min-h-0 flex-1 gap-4">
           <div className="maker-view relative min-h-0 overflow-hidden rounded-2xl">
             <canvas
+              aria-label="모험가 외형 · 좌우 방향키로 돌려 보기" tabIndex={0}
+              onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();viewRef.current?.drag(e.key==='ArrowLeft'?-24:24)}}}
               ref={canRef}
               className="h-full w-full touch-none"
               onPointerDown={onDown}
               onPointerMove={onMove}
               onPointerUp={() => (dragAt.current = null)}
               onPointerCancel={() => (dragAt.current = null)}
-              aria-label="캐릭터 미리 보기. 끌어서 돌려 보세요"
             />
-            <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[12px] font-bold text-[#2a3540]/60">끌어서 돌려 보기</div>
-            {mode === "start" && <div className="pointer-events-none absolute left-2 top-2 rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold">시작 옷: 누더기</div>}
+            <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center text-[12px] font-bold text-white"><span className="rounded-full bg-[#153c38]/85 px-3 py-1">끌어서 돌려 보기</span></div>
+            {mode === "start" && <div className="pointer-events-none absolute left-2 top-2 rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-bold">아르카디아 · 표류자</div>}
           </div>
           <div className="flex min-h-0 flex-col">
             <div className="seg" role="tablist" aria-label="꾸미기 항목">
@@ -126,9 +130,10 @@ export default function CharMaker({ initial, gear, mode, onDone, onCancel }: {
                   <Row label="이름">
                     <input
                       className="name-input"
+                      name="adventurer" autoComplete="off" spellCheck={false}
                       value={look.name}
                       maxLength={10}
-                      placeholder="예시: 하준"
+                      placeholder="예시: 하준…"
                       onChange={(e) => up("name", e.target.value)}
                       onKeyDown={(e) => e.stopPropagation()}
                       aria-label="이름"
@@ -171,10 +176,10 @@ export default function CharMaker({ initial, gear, mode, onDone, onCancel }: {
               )}
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-              {!name && <span className="mr-auto text-[13px] font-bold text-[#b2382f]">이름을 지어 주세요</span>}
+              {!name && <span className="mr-auto text-[13px] font-bold text-[#ffc19f]">이름을 지어 주세요</span>}
               {onCancel && <button className="mbtn" onClick={onCancel}>취소</button>}
               <button className="mbtn primary" disabled={!name} onClick={() => onDone({ ...look, name })}>
-                {mode === "start" ? "이 모습으로 시작" : "이대로 바꾸기 (무료)"}
+                {mode === "start" ? "직업 선택으로 →" : "이대로 바꾸기 (무료)"}
               </button>
             </div>
           </div>

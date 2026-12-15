@@ -10,6 +10,18 @@ export function makeBox(x: number, z: number, hx: number, hz: number, yaw: numbe
 
 export class Physics {
   boxes = new Set<Box>();
+  climbTop(x:number,z:number,y:number) {
+    let top=Infinity;
+    for(const b of this.boxes){
+      if(b.y0>y+1.5 || b.y1<=y+.05 || b.y1>=top) continue;
+      const [u,v]=this.local(b,x,z);
+      if(Math.abs(u)<=b.hx+.08 && Math.abs(v)<=b.hz+.08) top=b.y1;
+    }
+    for(const c of this.circles){
+      if(c.on && c.walk && c.y0<=y+1.5 && c.y1>y+.05 && Math.hypot(x-c.x,z-c.z)<=c.r+.08) top=Math.min(top,c.y1);
+    }
+    return top;
+  }
   circles = new Set<Circle>();
 
   local(b: Box, x: number, z: number) {

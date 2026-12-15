@@ -1,4 +1,4 @@
-export type Action = "attack" | "dodge" | "jump" | "interact" | "build" | "t1" | "t2" | "t3" | "t4" | "t5" | "place" | "skill" | "view" | "bag" | "swap" | "zoomIn" | "zoomOut" | "map" | "potion";
+export type Action = "job" | "attack" | "dodge" | "jump" | "t1" | "t2" | "t3" | "t4" | "t5" | "skill" | "view" | "bag" | "swap" | "zoomIn" | "zoomOut" | "map" | "potion";
 
 export class Input {
   move = { x: 0, y: 0 };
@@ -6,6 +6,13 @@ export class Input {
   zoom = 0;
   pressed = new Set<Action>();
   private keys = new Set<string>();
+  touchJump = false;
+  runToggle=false;
+  captureMouse=false;
+  duck=false;
+  get crouch(){return this.duck||this.keys.has('KeyC')}
+  get running(){return this.runToggle || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');}
+  get holdingJump() { return this.touchJump || this.keys.has('Space'); }
   private joyId: number | null = null;
   private joyOx = 0;
   private joyOy = 0;
@@ -33,7 +40,7 @@ export class Input {
     on(layer, "wheel", (e: WheelEvent) => { this.zoom += e.deltaY * 0.01; e.preventDefault(); }, { passive: false });
     on(window, "keydown", (e: KeyboardEvent) => this.key(e, true));
     on(window, "keyup", (e: KeyboardEvent) => this.key(e, false));
-    on(window, "blur", () => { this.keys.clear(); this.joyRelease(); this.camId = null; this.pinchId = null; });
+    on(window, "blur", () => { this.duck=false;this.touchJump=false; this.keys.clear(); this.joyRelease(); this.camId = null; this.pinchId = null; });
     on(document, "gesturestart", (e: Event) => e.preventDefault());
     this.joyIdle();
   }
@@ -115,8 +122,8 @@ export class Input {
     if (e.pointerId === this.camId) {
       this.camId = null;
       if (e.pointerType === "mouse" && this.mouseDown.moved < 6 && e.target === this.layer) {
-        this.press("attack");
-        try { (this.layer.requestPointerLock as any)?.call(this.layer)?.catch?.(() => {}); } catch { /* not allowed here */ }
+        if(e.button===2)this.press('skill');else if(e.button===0)this.press('attack');
+        if(this.captureMouse)try { (this.layer.requestPointerLock as any)?.call(this.layer)?.catch?.(() => {}); } catch { /* not allowed here */ }
       }
     }
   }
@@ -146,8 +153,8 @@ export class Input {
     const k = e.code;
     if (down && !e.repeat) {
       const map: Record<string, Action> = {
-        Space: "jump", ShiftLeft: "dodge", ShiftRight: "dodge", KeyE: "interact", KeyF: "interact",
-        KeyB: "build", Digit1: "t1", Digit2: "t2", Digit3: "t3", Digit4: "t4", Digit5: "t5", KeyM: "map", KeyJ: "attack", KeyK: "dodge", Enter: "place",
+        Space: "jump", KeyR:'job',
+        Digit1: "t1", Digit2: "t2", Digit3: "t3", Digit4: "t4", Digit5: "t5", KeyM: "map", KeyJ: "attack", KeyK: "dodge",
         KeyQ: "skill", KeyL: "skill", KeyV: "view", Tab: "bag", KeyI: "bag", KeyX: "swap", KeyH: "potion",
         Minus: "zoomOut", Equal: "zoomIn", NumpadSubtract: "zoomOut", NumpadAdd: "zoomIn",
       };

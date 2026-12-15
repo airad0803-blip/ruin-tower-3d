@@ -1,4 +1,4 @@
-import { weaponThumb, type WType } from "../game/weapons";
+import { weaponThumb, family, type Base, type WType } from "../game/weapons";
 
 export function shade(hex: string) {
   // darker text version of a rarity colour, readable on the cream panels
@@ -7,7 +7,7 @@ export function shade(hex: string) {
   return hex === "#d9dee3" ? "#3b4750" : `rgb(${r} ${g} ${b})`;
 }
 
-const ICON: Record<WType, string> = {
+const ICON: Record<Base, string> = {
   sword: "M6 26 L22 10 L26 6 L24 12 L10 28 Z M5 23 L11 29 M4 30 L7 27",
   greatsword: "M5 27 L21 8 L28 4 L25 12 L9 29 Z M3 22 L12 31 M2 31 L5 28",
   dagger: "M10 22 L21 11 L24 9 L22 13 L13 24 Z M8 20 L15 27 M7 27 L10 24",
@@ -24,8 +24,8 @@ export function WeaponIcon({ type, rarity, color, big }: { type: WType; rarity: 
   return (
     <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden className="shrink-0">
       <circle cx="16" cy="16" r="15" fill={color} opacity=".22" />
-      <path d={ICON[type]} fill="none" stroke="#2a3540" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
-      <path d={ICON[type]} fill="none" stroke={color === "#d9dee3" ? "#fff" : color} strokeWidth="1.1" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={ICON[family(type)]} fill="none" stroke="#2a3540" strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={ICON[family(type)]} fill="none" stroke={color === "#d9dee3" ? "#fff" : color} strokeWidth="1.1" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Swing, WType, WeaponDef } from "./weapons";
+import {family, type Base, type Swing, type WType, type WeaponDef } from "./weapons";
 import { ARM } from "./models";
 
 /** a weapon pose: where its grip is and which way it points (blade = local +z, edge = local y) */
@@ -37,12 +37,12 @@ const easeOut = (k: number) => 1 - Math.pow(1 - k, 3);
 const easeIO = (k: number) => k * k * (3 - 2 * k);
 
 type Fam = "one" | "dagger" | "dual" | "two" | "hammer" | "spear" | "bow";
-const FAM: Record<WType, Fam> = { sword: "one", greatsword: "two", dagger: "dagger", dual: "dual", spear: "spear", hammer: "hammer", bow: "bow" };
+const FAM: Record<Base, Fam> = { sword: "one", greatsword: "two", dagger: "dagger", dual: "dual", spear: "spear", hammer: "hammer", bow: "bow" };
 
 /** where the hands hold two-handed weapons, along the weapon */
 export const GRIP: Partial<Record<WType, [number, number]>> = { greatsword: [0, -0.27], hammer: [0.42, 0.08], spear: [0, 0.46] };
 /** first-person weapon size */
-export const FP_SCALE: Record<WType, number> = { sword: 0.62, greatsword: 0.5, dagger: 0.8, dual: 0.66, spear: 0.58, hammer: 0.52, bow: 0.6 };
+export const FP_SCALE: Record<Base, number> = { sword: 0.62, greatsword: 0.5, dagger: 0.8, dual: 0.66, spear: 0.58, hammer: 0.52, bow: 0.6 };
 
 type Set = { idle: Key; h: Key[]; v: Key[]; slam: Key[]; thrust: Key[]; spin: Key; guardL?: Key };
 
@@ -148,12 +148,51 @@ const hRv = new THREE.Vector3(), hLv = new THREE.Vector3();
  * spec/t: the swing in progress (null when idle); walk: -1..1 stride; fp: first person.
  */
 export function computePose(o: Pose, def: WeaponDef, spec: Swing | null, t: number, walk: number, fp: boolean, bowTipY = 0.24) {
-  const fam = FAM[def.type];
+  const fam = FAM[family(def.type)];
   o.twist = 0; o.lean = 0; o.drop = 0; o.draw = false;
   o.showR = fam !== "bow"; o.showL = fam === "dual" || fam === "bow";
   o.hR = hRv; o.hL = hLv;
-  const sc = fp ? FP_SCALE[def.type] : 1;
+  const sc = fp ? FP_SCALE[family(def.type)] : 1;
 
+  const type=def.type,hit=spec?Math.min(1,t/Math.max(.01,spec.a0)):0;
+  const fade=spec?clamp((spec.dur-t)/Math.max(.01,spec.dur-spec.a0),0,1):0;
+  const pulse=hit*fade, recoil=hit===1?Math.sin(fade*Math.PI):0;
+  if(def.hand==='launcher'){
+    o.showR=true;o.showL=false;
+    const cannon=type==='cannon',heavy=type==='heavy',rifle=type==='hunter',fast=type==='repeater';
+    const ready=spec?Math.min(1,hit*1.4,fade*2.9):0;
+    const elapsed=spec?t-spec.a0:-1;
+    const kick=elapsed<0?0:Math.min(1,elapsed/.032)*Math.exp(-elapsed*(fast?21:rifle?10:8))*fade;
+    const weight=cannon?1.35:heavy?1.12:rifle?.94:fast?.37:.58;
+    const height=cannon?.19:heavy?.34:rifle?.63:fast?.46:.51;
+    const twist=fp?0:-(rifle?.51:cannon?.27:.38)*ready;
+    const lift=(cannon?.5:rifle?.33:.24)*kick*weight;
+    const x=fp?.28-.08*ready:-.19+.12*ready,y=fp?-.25-.1*(1-ready):.18+(height-.18)*ready+.03*walk*(1-ready);
+    const z=(fp?.44:.34)+.08*ready-kick*.19*weight;
+    const aim=-twist+(1-ready)*(cannon?.12:.48);
+    copyKey(o.wR,fp?K([x,y,-z],[-.19,lift-.2*(1-ready)+.1,-1]):K([x,y,z],[Math.sin(aim),lift-(1-ready)*.51,Math.cos(aim)]));
+    o.hR.copy(o.wR.p);o.hL.set(.045,cannon?-.21:-.08,(cannon?.47:heavy?.51:.41)*sc).applyQuaternion(o.wR.q).add(o.wR.p);
+    o.twist=twist;o.lean=(.1*ready-.19*kick)*weight;o.drop=(cannon?.21:heavy?.15:.06)*ready;
+    return o;
+  }
+  if(fam==='bow'&&type!=='bow'&&type!=='shortbow'){
+    const cast=spec?Math.sin(Math.PI*t/spec.dur):0;
+    const sweep=spec?Math.sin(Math.PI*2*t/spec.dur):0;
+    if(type==='staff'){
+      copyKey(o.wL,K([.34,.23+.42*cast,.32+.22*recoil],[.2-.41*cast,1-.92*recoil,.18+recoil]));
+      o.hR.set(-.34+.23*cast,.24+.39*cast,.2+.48*recoil);o.twist=-.48*sweep;o.lean=.21*recoil;
+    }else if(type==='book'){
+      copyKey(o.wL,K([.31,.26+.14*cast,.44],[.07,.26,.89]));
+      o.hR.set(-.3+.32*cast,.38+.32*sweep,.36+.36*cast);o.twist=.21*sweep;
+    }else{
+      copyKey(o.wL,K([.22,.19,.42],[-.28,1,.14]));
+      o.hR.set(-.08+.27*sweep,.56-.2*cast,.54);o.twist=.18*cast;o.drop=.07*recoil;
+    }
+    if(fp){
+      o.wL.p.set(-.23,-.33+.09*cast,-.54);o.wL.q.premultiply(kB.q.setFromAxisAngle(tmpV.set(0,1,0),Math.PI));
+      o.hR.set(-o.hR.x,o.hR.y-.62,-o.hR.z-.15);
+    }o.hL.copy(o.wL.p);return o;
+  }
   if (fam === "bow") {
     const B = fp ? FP_BOW : TP_BOW;
     if (spec) {
@@ -172,6 +211,9 @@ export function computePose(o: Pose, def: WeaponDef, spec: Swing | null, t: numb
       if (fp) o.hR = null;
       else o.hR.copy(TP_BOW.handIdle).setZ(0.08 - walk * 0.16);
     }
+    if(type==='shortbow'){
+      o.wL.q.multiply(kB.q.setFromAxisAngle(tmpV.set(0,0,1),-.62));o.twist*=.65;o.drop=.14*pulse;o.lean=.17*pulse;
+    }else{o.drop=.065*pulse;o.lean=-.11*pulse+.15*recoil}
     o.hL.copy(o.wL.p);
     return o;
   }
@@ -256,8 +298,18 @@ export function computePose(o: Pose, def: WeaponDef, spec: Swing | null, t: numb
     }
     o.hL.copy(o.wL.p);
   }
+  if(spec?.style==='shot'&&(type==='burst'||type==='glaive'||type==='aegis')){
+    const sweep=type==='glaive'?Math.sin(2*Math.PI*t/spec.dur):0;
+    copyKey(o.wR,fp?K([.23,-.23,-.46],[-.16,.06+recoil*.2,-1]):K([-.17,.33+.2*pulse,.35+.25*pulse],[.68*sweep,.33*(1-hit)+.22*recoil,1]));
+    o.lean=.14*pulse-.19*recoil;o.twist=-sweep*.48;o.drop=.13*pulse;
+  }else if(type==='shield'||type==='aegis'||type==='horn'){
+    const horn=type==='horn';copyKey(o.wR,K([-.12,horn?.37+.4*pulse:.38,.38+.32*pulse],horn?[.1,.38-.29*pulse,1]:[.14*(1-pulse),.06,1]));o.lean=.26*pulse;o.twist=horn?-.26:.45*(1-pulse);
+  }else if(type==='katana'||type==='moon'||type==='scythe'||type==='axe'||type==='glaive'||type==='lance'){
+    const side=type==='katana'?-1:1;o.twist+=side*.52*pulse;o.drop+=pulse*(type==='axe'?.21:.1);o.wR.p.y+=type==='glaive'?.27*recoil:type==='lance'?-.13:.08*side;
+    if(type==='katana'||type==='scythe')o.wR.q.multiply(kA.q.setFromAxisAngle(tmpV.set(0,0,1),side*1.2));
+  }
   o.hR.copy(o.wR.p);
-  const grip = GRIP[def.type];
+  const grip = GRIP[family(def.type)];
   if (grip) {
     o.hR.copy(tmpV.set(0, 0, grip[0] * sc).applyQuaternion(o.wR.q).add(o.wR.p));
     o.hL.copy(tmpV.set(0, 0, grip[1] * sc).applyQuaternion(o.wR.q).add(o.wR.p));
