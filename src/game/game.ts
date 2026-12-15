@@ -48,7 +48,6 @@ export type Hud = {
   slot: number;
   main: WType | null;
   quality: QualityLevel;
-  attackCd: number;
   skill: { name: string; cd: number; seconds: number };
   view: "1인칭" | "3인칭" | "쿼터뷰";
   bagNew: boolean;
@@ -2635,7 +2634,6 @@ export class Game {
 
   private get attackSpeed() { return this.item.affix === 'swift' ? 1.15 : 1; }
   private pushHud() {
-    const attack = this.attack;
     const fb = this.golems.find(g=>g.awake && Math.abs(g.pos.x-this.pos.x)<100);
     const label = { story:this.beat?.boss?'전투':this.beat?.npc||['person','pair'].includes(this.beat?.prop??'')?'대화':this.beat?.prop==='tower'?'점등':'조사',spot:this.spot>=4?'약초 채집':this.spot===2?'발굴':'조사',tree: "벌목", stone:'채광', chest: "열기", shop: this.interactShop?`${names[this.interactShop]} · 대화`:'대화', wind:'활성화' } as const;
     let danger='',near=18;
@@ -2666,7 +2664,6 @@ export class Game {
       done: this.save.chapter>=2,
       dodgeReady: !this.dodge && this.dodgeCd <= 0 && !this.tired && this.stamina >= this.dodgeCost() * 0.6,
       weapon: { name: itemName(this.item), color: RARITY[this.item.rarity].color, power: this.power(this.item), type: this.item.type, rarity: this.item.rarity, off: this.mainMul() < 1 },
-      attackCd: attack ? Math.ceil(Math.max(0,attack.sw.dur-attack.t)*10/this.attackSpeed)/10 : 0,
       skill: { name: this.wdef.skillName, cd: Math.min(1,Math.ceil(this.skillCd*10)/10/(this.wdef.skillCd*(this.item.affix==='focus'?.7:1))), seconds: Math.ceil(this.skillCd*10)/10 },
       view: this.viewName(),
       stamina: Math.round(this.stamina) / this.energy,

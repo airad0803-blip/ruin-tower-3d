@@ -279,7 +279,6 @@ export default function Home() {
           <button className={'btn run-action '+(hud.sprint?'on':'')} aria-pressed={hud.sprint} onPointerDown={tap(()=>{if(game)game.input.runToggle=!game.input.runToggle})}>달리기</button>
               <button className={'btn big '+(hud.attackLabel==='공격'?'coral':'use')} style={{ right: 0, bottom: 0 }} onPointerDown={press("attack")} onClick={e=>{if(!e.detail)game?.input.press('attack')}}>
                 {hud.attackLabel}
-                {hud.attackLabel==='공격' && hud.attackCd>0 && <span className="attack-clock">{hud.attackCd.toFixed(1)}초</span>}
               </button>
             <button className={`btn sky ${hud.dodgeReady ? "" : "dim"}`} style={{ right: 128, bottom: 4 }} onPointerDown={press("dodge")}>회피</button>
               <button
