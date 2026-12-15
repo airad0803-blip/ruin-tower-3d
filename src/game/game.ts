@@ -48,7 +48,8 @@ export type Hud = {
   slot: number;
   main: WType | null;
   quality: QualityLevel;
-  skill: { name: string; cd: number };
+  attackCd: number;
+  skill: { name: string; cd: number; seconds: number };
   view: "1인칭" | "3인칭" | "쿼터뷰";
   bagNew: boolean;
   foe: { name: string; hp: number; elite: boolean } | null;
@@ -1154,7 +1155,7 @@ export class Game {
     const a = this.attack;
     if (!a) return;
     const sw = a.sw;
-    a.t += dt * (this.item.affix === "swift" ? 1.15 : 1);
+    a.t += dt * this.attackSpeed;
     if (sw.style === "shot") {
       if (!a.fired && a.t >= sw.a0) { a.fired = true; this.fireArrows(sw); }
     } else if (sw.special === "leap") {
@@ -2632,7 +2633,9 @@ export class Game {
       objective:crossing?`지도 → ${seas[mapped]} 항해`:this.guide?`${names[this.guide]} · ${services[this.guide]}`:id?id==='treasure'?'해안 북동쪽 땅을 조사하기':quest?.done?`${names[id]}에게 보고하기`:quest!.task:this.mission?`${this.mission.task} ${this.pending?`· ${this.pending}마리`:`${this.mission.stage+1}/${this.mission.kind==='trial'?trials[s.island-6].length:3}`}`:c?c.tasks[c.done.indexOf(false)]:this.beat?.task??'여정 완료 · 모험 일지에서 다시 읽기'};
   }
 
+  private get attackSpeed() { return this.item.affix === 'swift' ? 1.15 : 1; }
   private pushHud() {
+    const attack = this.attack;
     const fb = this.golems.find(g=>g.awake && Math.abs(g.pos.x-this.pos.x)<100);
     const label = { story:this.beat?.boss?'전투':this.beat?.npc||['person','pair'].includes(this.beat?.prop??'')?'대화':this.beat?.prop==='tower'?'점등':'조사',spot:this.spot>=4?'약초 채집':this.spot===2?'발굴':'조사',tree: "벌목", stone:'채광', chest: "열기", shop: this.interactShop?`${names[this.interactShop]} · 대화`:'대화', wind:'활성화' } as const;
     let danger='',near=18;
@@ -2663,7 +2666,8 @@ export class Game {
       done: this.save.chapter>=2,
       dodgeReady: !this.dodge && this.dodgeCd <= 0 && !this.tired && this.stamina >= this.dodgeCost() * 0.6,
       weapon: { name: itemName(this.item), color: RARITY[this.item.rarity].color, power: this.power(this.item), type: this.item.type, rarity: this.item.rarity, off: this.mainMul() < 1 },
-      skill: { name: this.wdef.skillName, cd: Math.min(1,Math.ceil(this.skillCd * 2) / 2 / this.wdef.skillCd) },
+      attackCd: attack ? Math.ceil(Math.max(0,attack.sw.dur-attack.t)*10/this.attackSpeed)/10 : 0,
+      skill: { name: this.wdef.skillName, cd: Math.min(1,Math.ceil(this.skillCd*10)/10/(this.wdef.skillCd*(this.item.affix==='focus'?.7:1))), seconds: Math.ceil(this.skillCd*10)/10 },
       view: this.viewName(),
       stamina: Math.round(this.stamina) / this.energy,
       tired: this.tired,

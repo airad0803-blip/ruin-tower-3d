@@ -778,6 +778,10 @@ html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .puzzle-grid.passage{gap:2px;background:#04171e;grid-auto-rows:1fr}.passage button,.passage .wall{border-radius:4px;min-width:0;min-height:0;overflow:hidden}.passage .wall{background:repeating-linear-gradient(130deg,#132737 0 6px,#0d2131 6px 10px)}.passage button:disabled{opacity:1;border-color:transparent;color:#7aa2a8}.passage button.visited{background:#225653}.passage button.gold{color:#ffe08d}.passage button.lit{background:#793238;color:#ff977b}.passage button.here{background:#ffdb96;color:#132737}.passage button[data-hint=true]{background:#3a8964;color:#fff;outline-offset:-2px}.puzzle-notes button:disabled{opacity:.55}.puzzle-notes button svg{display:inline;margin-right:3px}
 @media(max-height:470px){.puzzle-notes{gap:6px;font-size:13px}.puzzle-notes p{line-height:1.52}.puzzle-notes .mbtn.primary{padding:7px}}
 .game-root .pad{width:392px;transform-origin:bottom right}
+.game-root .pad .btn.skill.cool{background:conic-gradient(#191b38 var(--cd),#51518c 0)}
+.game-root .pad .btn.skill.cool small,.attack-clock{color:#fff2b5;font-size:19px;line-height:1.15;font-weight:800;font-variant-numeric:tabular-nums}
+.game-root .pad .btn.big:has(.attack-clock){background:#844424;padding-bottom:26px}
+.attack-clock{position:absolute;left:0;right:0;bottom:19px;pointer-events:none}
 .game-root .pad .btn.run-action{left:auto;right:314px;width:76px;height:76px;bottom:104px;touch-action:none;font-size:17px}
 .game-root .pad .btn.run-action.duck{bottom:7px}
 .game-root .pad .btn.potion{right:227px!important;bottom:12px!important}

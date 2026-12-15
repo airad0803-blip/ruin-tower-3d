@@ -277,15 +277,18 @@ export default function Home() {
           <div className="pad absolute bottom-[max(16px,env(safe-area-inset-bottom))] right-[max(16px,env(safe-area-inset-right))]">
           <button className="btn run-action duck" onPointerDown={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);if(game)game.input.duck=true}} onLostPointerCapture={()=>{if(game)game.input.duck=false}}>앉기</button>
           <button className={'btn run-action '+(hud.sprint?'on':'')} aria-pressed={hud.sprint} onPointerDown={tap(()=>{if(game)game.input.runToggle=!game.input.runToggle})}>달리기</button>
-              <button className={'btn big '+(hud.attackLabel==='공격'?'coral':'use')} style={{ right: 0, bottom: 0 }} onPointerDown={press("attack")} onClick={e=>{if(!e.detail)game?.input.press('attack')}}>{hud.attackLabel}</button>
+              <button className={'btn big '+(hud.attackLabel==='공격'?'coral':'use')} style={{ right: 0, bottom: 0 }} onPointerDown={press("attack")} onClick={e=>{if(!e.detail)game?.input.press('attack')}}>
+                {hud.attackLabel}
+                {hud.attackLabel==='공격' && hud.attackCd>0 && <span className="attack-clock">{hud.attackCd.toFixed(1)}초</span>}
+              </button>
             <button className={`btn sky ${hud.dodgeReady ? "" : "dim"}`} style={{ right: 128, bottom: 4 }} onPointerDown={press("dodge")}>회피</button>
               <button
                 className={`btn skill ${hud.skill.cd > 0 ? "cool" : ""}`}
                 style={{ right: 118, bottom: 100, ["--cd" as string]: `${hud.skill.cd * 360}deg` }}
                 onPointerDown={press("skill")}
-                aria-label={`무기 기술 ${hud.skill.name}`}
+                aria-label={`무기 기술 ${hud.skill.name}${hud.skill.seconds ? ` ${hud.skill.seconds}초 남음` : ''}`}
               >
-                <small>무기 Q</small><span className="skill-name">{hud.skill.name}</span>
+                <small>{hud.skill.seconds>0?`${hud.skill.seconds.toFixed(1)}초`:'무기 Q'}</small><span className="skill-name">{hud.skill.name}</span>
               </button>
             <button className={'btn job-action '+(hud.jobCd?'cool':'')} onPointerDown={press('job')} aria-label={`직업 기술 ${hud.ability}`}>
               <small>직업 R</small><span className="skill-name">{hud.ability}</span>{hud.jobCd>0&&<small>{hud.buff?`효과 ${hud.buff}초`:`${hud.jobCd}초`}</small>}
