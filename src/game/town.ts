@@ -7,13 +7,16 @@ import { makePlayer, randomLook, type Extra, type Look } from "./avatar";
 import { hang } from "./pose";
 import type { Gear } from "./gear";
 
-export type ShopId = "tailor" | "smith" | "merchant" | "barber" | "lord";
+export type ShopId = "tailor" | "smith" | "merchant" | "barber" | "lord" | "hunter";
+export const services={tailor:'옷 구매',smith:'강화·주문',merchant:'물약·판매',barber:'외모 변경',lord:'표류자 안내',hunter:'희귀 사냥'};
+export const names={tailor:'리아',smith:'브롬',merchant:'에르단',barber:'세린',lord:'레온',hunter:'카일'};
 export const SHOP_INFO: Record<ShopId, { who: string; title: string; hello: string }> = {
-  tailor: { who: "재단사 실비", title: "재단사", hello: "가죽을 가져오면 튼튼한 옷을 지어 드려요" },
-  smith: { who: "대장장이 무쇠", title: "대장장이", hello: "같은 등급 무기 셋을 가져오면 하나로 벼려 주지" },
-  merchant: { who: "상인 덕배", title: "상인", hello: "가죽이든 무기든 사요, 사! 물약도 있어요" },
-  barber: { who: "미용사 보라", title: "미용실", hello: "거울 앞에 앉아 봐요. 모습은 언제든 공짜로 바꿔 드려요" },
-  lord: { who: "레온 영주", title: "성", hello: "젊은 모험가여, 성에 온 것을 환영하네" },
+  tailor: { who: "재단사 리아", title: "재단사", hello: "튼튼한 옷을 골라 보세요" },
+  smith: { who: "대장장이 브롬", title: "대장장이", hello: "무기 분해와 장비 주문은 내게 맡겨" },
+  merchant: { who: "상인 에르단", title: "상인", hello: "가죽이든 무기든 사요, 사! 물약도 있어요" },
+  barber: { who: "미용사 세린", title: "미용실", hello: "거울 앞에 앉아 봐요. 모습은 언제든 공짜로 바꿔 드려요" },
+  hunter:{who:'사냥꾼 카일',title:'사냥꾼',hello:'동쪽 초원에서 별빛 갈기를 봤어.'},
+  lord: { who: "레온 영주", title: "기록관", hello: "젊은 모험가여, 기록관에 온 것을 환영하네" },
 };
 /** where the crystal is set down: beside the lord */
 export const PEDESTAL = { x: 3.4, z: CASTLE.z + 2 };
@@ -21,13 +24,13 @@ export const PEDESTAL = { x: 3.4, z: CASTLE.z + 2 };
 const LINES = [
   "성 아래 마을에 온 걸 환영해요!",
   "마을 안에는 몬스터가 못 들어와요. 여기선 푹 쉬어요",
-  "재단사한테 가죽을 가져가면 옷을 지어 준대요",
-  "같은 등급 무기 셋이면 대장장이가 더 좋은 걸로 바꿔 줘요",
-  "북쪽 설원은 너무 추워요. 털가죽 옷은 있어야죠",
-  "물약은 상인 덕배 아저씨가 팔아요",
-  "북서쪽 숲 무너진 탑에 수호자가 깨어났대요",
+  "재단사한테서 튼튼한 옷을 살 수 있어요",
+  "무기를 분해하면 대장장이에게 새 무기를 주문할 수 있어요",
+  "남쪽 해변에 별꽃 약초가 많아요",
+  "물약은 상인 에르단 아저씨가 팔아요",
+  "북서쪽 숲 고대 첨탑 앞에 수호자가 깨어났대요",
   "그 차림으로 숲에 다녀왔어요? 옷부터 한 벌 맞춰요",
-  "동쪽 고원 바위 골렘은 정말 단단해요",
+  "동쪽 초원의 별빛 갈기는 멀리서도 눈에 띄죠",
 ];
 
 type Npc = {
@@ -36,10 +39,11 @@ type Npc = {
 };
 
 export class Town {
+  private flow:(dt:number)=>void;
   npcs: Npc[] = [];
   constructor(private scene: THREE.Scene, phys: Physics) {
     const r = rng(77);
-    buildCastle(scene, phys);
+    buildCastle(scene, phys);this.flow=springTown(scene,phys);
     const C = TOWN;
     // plaza well
     well(scene, phys, C.x, C.z);
@@ -49,10 +53,11 @@ export class Town {
       ["merchant", C.x - 12, C.z - 9, "#e0a33a"], ["barber", C.x + 12, C.z - 9, "#6aa6d9"],
     ];
     const keepers: Record<ShopId, [Look, Gear, Extra, string?, string?]> = {
-      tailor: [{ ...randomLook(r, "실비"), sex: 1, hair: 5, hairColor: 2, beard: 0, blush: true }, { head: 0, body: 1, legs: 1, feet: 1 }, "tailor", "#c45a86"],
-      smith: [{ ...randomLook(r, "무쇠"), sex: 0, hair: 7, beard: 2, hairColor: 5, build: 2, height: 2 }, { head: 0, body: 1, legs: 2, feet: 2 }, "smith", "#7a6a5c"],
-      merchant: [{ ...randomLook(r, "덕배"), sex: 0, hair: 0, beard: 1, hairColor: 0, build: 2 }, { head: 0, body: 1, legs: 1, feet: 1 }, "merchant", "#3f7a5a"],
-      barber: [{ ...randomLook(r, "보라"), sex: 1, hair: 6, hairColor: 9, beard: 0, blush: true }, { head: 0, body: 1, legs: 1, feet: 1 }, "barber", "#8a6ac0"],
+      tailor: [{ ...randomLook(r, "리아"), sex: 1, hair: 5, hairColor: 2, beard: 0, blush: true }, { head: 0, body: 1, legs: 1, feet: 1 }, "tailor", "#c45a86"],
+      smith: [{ ...randomLook(r, "브롬"), sex: 0, hair: 7, beard: 2, hairColor: 5, build: 2, height: 2 }, { head: 0, body: 1, legs: 2, feet: 2 }, "smith", "#7a6a5c"],
+      merchant: [{ ...randomLook(r, "에르단"), sex: 0, hair: 0, beard: 1, hairColor: 0, build: 2 }, { head: 0, body: 1, legs: 1, feet: 1 }, "merchant", "#3f7a5a"],
+      barber: [{ ...randomLook(r, "세린"), sex: 1, hair: 6, hairColor: 9, beard: 0, blush: true }, { head: 0, body: 1, legs: 1, feet: 1 }, "barber", "#8a6ac0"],
+      hunter:[{...randomLook(r,'카일'),sex:0,hair:2},{head:0,body:2,legs:1,feet:1},'merchant','#567450'],
       lord: [{ ...randomLook(r, "레온"), sex: 0, hair: 4, hairColor: 6, beard: 2, build: 1, height: 2 }, { head: 0, body: 1, legs: 3, feet: 3 }, "lord", "#5a2f86", "#3a2a52"],
     };
     for (const [id, x, z, col] of stalls) {
@@ -62,6 +67,8 @@ export class Town {
       const back = new THREE.Vector3(x - Math.sin(yaw) * 0.9, 0, z - Math.cos(yaw) * 0.9);
       this.add(SHOP_INFO[id].who, id, makePlayer(look, gear, { extra, top, bottom }), back, yaw);
     }
+    const [hl,hg,he,ht]=keepers.hunter;
+    this.add(SHOP_INFO.hunter.who,'hunter',makePlayer(hl,hg,{extra:he,top:ht}),new THREE.Vector3(4,0,-58),Math.PI/6);
     const [ll, lg, le, lt, lb] = keepers.lord;
     this.add(SHOP_INFO.lord.who, "lord", makePlayer(ll, lg, { extra: le, top: lt, bottom: lb }), new THREE.Vector3(CASTLE.x, 0, CASTLE.z + 1.5), 0);
     // houses around the edge
@@ -106,7 +113,7 @@ export class Town {
 
   /** the shopkeeper (or the lord) the player is standing in front of */
   nearShop(p: THREE.Vector3) {
-    let best: Npc | null = null, bd = 3.3;
+    let best: Npc | null = null, bd = 6;
     for (const n of this.npcs) {
       if (!n.shop) continue;
       const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z);
@@ -116,6 +123,7 @@ export class Town {
   }
 
   update(dt: number, player: THREE.Vector3, say: (who: string, line: string) => void) {
+    this.flow(dt);
     for (const n of this.npcs) {
       const dx = player.x - n.pos.x, dz = player.z - n.pos.z, dist = Math.hypot(dx, dz);
       const r = n.rig;
@@ -157,6 +165,7 @@ export class Town {
       r.kneeR.rotation.x = Math.max(0, -sw) * 0.8 + 0.05;
       r.body.position.y = Math.abs(sw) * 0.05 + (moving ? 0 : Math.sin(n.phase) * 0.012);
       if (!moving && n.shop && dist < 5) hang(r.armR, r.elbowR, -0.25 + Math.sin(n.phase * 2) * 0.12, 0.9);
+      else if(n.shop)hang(r.armR,r.elbowR,-.8+Math.sin(n.phase*(n.shop==='smith'?3:1.8))*.59,.92);
       else hang(r.armR, r.elbowR, -sw * 0.6, 0.25);
       hang(r.armL, r.elbowL, sw * 0.6, 0.25);
       r.cape.rotation.x = 0.08 + moving * 0.15;
@@ -205,7 +214,12 @@ function stall(scene: THREE.Scene, phys: Physics, id: ShopId, x: number, z: numb
   }
   g.add(M.box(3.3, 0.14, 2.6, "#7a5234", 0, 0.06, -0.4));
   const sign = M.box(1.4, 0.5, 0.08, "#f6f1e6", 0, 3.25, 0.85);
-  g.add(sign, M.box(0.5, 0.3, 0.1, col, 0, 3.25, 0.9));
+  g.add(sign);
+  const mark=(x:number,h:number,w:number,v:number,a=0)=>{const m=M.box(w,v,.08,col,x,3.25+h,.94);m.rotation.z=a;g.add(m)};
+  if(id==='smith'){mark(0,0,.075,.41,-.61);mark(.09,.113,.43,.14,-.61);g.add(M.box(.45,1.71,.44,'#534b49',1,3.1,-1.2))}
+  if(id==='merchant'){for(let j=-1;j<=1;j++)mark(j*.19,-.06,.13,.23);mark(0,.12,.52,.1);g.add(M.box(3.52,.19,3.12,col,0,2.92,-.42))}
+  if(id==='tailor'){mark(0,-.04,.29,.32);for(const d of [-1,1]){mark(d*.19,.07,.14,.19,d*.54);g.add(M.box(.46,1.92,.06,col,d*1.38,1.72,.87))}}
+  if(id==='barber'){for(const d of [-1,1]){mark(0,0,.055,.54,d*.85);mark(d*.18,-.15,.11,.11);g.add(M.box(1.94,.12,2.85,col,d*.83,3.16,-.42)).children.at(-1)!.rotation.z=-d*.41}}
   if (id === "tailor") {
     for (let i = 0; i < 4; i++) {
       const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.7, 10), M.mat(["#c45a86", "#a8743f", "#6aa6d9", "#f2c84b"][i]));
@@ -253,11 +267,15 @@ function house(scene: THREE.Scene, phys: Physics, x: number, z: number, yaw: num
   // timber frame
   for (const px of [-2.25, 2.25]) g.add(M.box(0.22, 3.0, 0.22, "#7a5234", px, 1.5, 2.1), M.box(0.22, 3.0, 0.22, "#7a5234", px, 1.5, -2.1));
   g.add(M.box(4.7, 0.2, 0.24, "#7a5234", 0, 2.95, 2.1), M.box(4.7, 0.2, 0.24, "#7a5234", 0, 0.1, 2.1));
-  const r = new THREE.Mesh(new THREE.ConeGeometry(3.9, 2.4, 4), M.mat(roof));
+  const r = new THREE.Mesh(new THREE.ConeGeometry(3.9, 2.4, 4), M.mat(roof==='#c6553a'?'#245471':'#357784'));
   r.position.y = 4.15;
   r.rotation.y = Math.PI / 4;
   r.scale.z = 0.92;
   g.add(r);
+  for(const d of [-1,1]){
+    g.add(M.box(1.43,.24,.46,'#87543b',1.37*d,1.31,2.32),M.box(.12,1.04,.1,'#846143',1.4*d,1.83,2.23));
+    for(let k=-2;k<=2;k++)g.add(M.ball(.148,k%2?'#fda46a':'#d6454b',1.38*d+k*.26,1.54,2.44));
+  }
   g.add(M.box(1.0, 1.8, 0.1, "#5a3a24", 0, 0.9, 2.12), M.box(0.1, 0.1, 0.1, "#e8c35a", 0.3, 0.95, 2.2));
   for (const sx of [-1.4, 1.4]) g.add(M.box(0.75, 0.7, 0.08, "#ffe7a3", sx, 1.85, 2.13), M.box(0.9, 0.1, 0.14, "#7a5234", sx, 1.45, 2.16));
   g.add(M.box(0.6, 1.6, 0.6, "#9a948a", 1.3, 4.4, -0.8));
@@ -313,7 +331,7 @@ function buildCastle(scene: THREE.Scene, phys: Physics) {
     g.rotation.y = yaw;
     g.traverse((c) => { c.castShadow = c.receiveShadow = true; });
     scene.add(g);
-    phys.boxes.add(makeBox(mx, mz, T / 2, L / 2, -yaw, gy - 3, gy + H, false));
+    phys.boxes.add(makeBox(mx, mz, T / 2, L / 2, -yaw, gy - 3, gy + H, true));
   };
   const S = cz + R, N = cz - R, W = cx - R, E = cx + R, gap = 2.8;
   wall(W, N, E, N, 0);
@@ -328,7 +346,7 @@ function buildCastle(scene: THREE.Scene, phys: Physics) {
     roof.position.set(tx, gy + 8.7, tz);
     t.castShadow = roof.castShadow = true;
     scene.add(t, roof);
-    phys.circles.add({ x: tx, z: tz, r: 2.2, y0: gy - 3, y1: gy + 9, walk: false, on: true });
+    phys.circles.add({ x: tx, z: tz, r: 2.2, y0: gy - 3, y1: gy + 9, walk: true, on: true });
   }
   // gatehouse: two posts, a lintel above head height and banners
   for (const sx of [-1, 1]) {
@@ -336,7 +354,7 @@ function buildCastle(scene: THREE.Scene, phys: Physics) {
     scene.add(place(M.box(1.6, 7.2, 2.0, "#a9a296", 0, 3.6, 0), px, S));
     scene.add(place(M.box(1.0, 2.6, 0.08, "#3f66c8", 0, 4.4, 1.05), px, S));
     scene.add(place(M.box(0.5, 0.5, 0.1, "#f2c84b", 0, 4.6, 1.1), px, S));
-    phys.boxes.add(makeBox(px, S, 0.8, 1.0, 0, gy - 3, gy + 7.2, false));
+    phys.boxes.add(makeBox(px, S, 0.8, 1.0, 0, gy - 3, gy + 7.2, true));
   }
   scene.add(place(M.box(gap * 2 + 0.4, 1.4, 2.0, "#b3ac9f", 0, 6.3, 0), cx, S));
   // keep
@@ -360,12 +378,42 @@ function buildCastle(scene: THREE.Scene, phys: Physics) {
   keep.add(M.box(2.6, 3.6, 0.2, "#4a3524", 0, 1.8, 4.02), M.box(3.2, 0.4, 0.3, "#a9a296", 0, 3.8, 4.1), M.box(4.2, 0.3, 1.6, "#b3ac9f", 0, 0.15, 4.8));
   keep.add(M.box(1.4, 0.9, 0.12, "#f2c84b", 0, 6.2, 4.06));
   scene.add(place(keep, cx, kz));
-  phys.boxes.add(makeBox(cx, kz, 6, 4, 0, gy - 3, gy + 12, false));
-  for (const sx of [-1, 1]) phys.circles.add({ x: cx + sx * 6, z: kz + 4, r: 1.7, y0: gy - 3, y1: gy + 14, walk: false, on: true });
+  phys.boxes.add(makeBox(cx, kz, 6, 4, 0, gy - 3, gy + 12, true));
+  for (const sx of [-1, 1]) phys.circles.add({ x: cx + sx * 6, z: kz + 4, r: 1.7, y0: gy - 3, y1: gy + 14, walk: true, on: true });
   // little gardens in the yard
   for (const sx of [-1, 1]) {
     const hedge = M.box(3.6, 0.9, 1.2, "#4f8a3f", 0, 0.45, 0);
     scene.add(place(hedge, cx + sx * 7.5, cz + 6));
     phys.boxes.add(makeBox(cx + sx * 7.5, cz + 6, 1.8, 0.6, 0, gy - 2, gy + 0.9, true));
   }
+}
+
+function springTown(scene:THREE.Scene,phys:Physics){
+ const mill=new THREE.Group(),banners=new THREE.Group(),tiles=new THREE.Group(),y=groundH(0,-46),timber='#694638',teal='#246579',gold='#f2c56c',stone='#cfc5ac';scene.add(tiles,banners,mill);
+ const slab=(x:number,h:number,z:number,w:number,v:number,d:number,c:string)=>{const m=M.box(w,v,d,c,x,y+h,z);tiles.add(m);return m};
+ const ring=(x:number,h:number,z:number,r:number,t:number,c:string)=>{const m=new THREE.Mesh(new THREE.TorusGeometry(r,t,6,32),M.mat(c));m.position.set(x,y+h,z);tiles.add(m);return m};
+ for(let j=0;j<46;j++){
+   const z=-23-j,base=groundH(0,z)-y;
+   if(Math.abs(z+46)>2.5)slab(0,base+.025,z,5.4,.065,.965,j%2?'#d4cab2':'#e1d8c4');
+   if(j<14){slab(-7,base+.09,z,2.4,.14,1.04,'#4ab8c1');for(const d of [-1,1])slab(-7+d*1.31,base+.155,z,.23,.31,1,stone)}
+ }
+ for(let j=-16;j<=16;j++){
+   slab(j,.038,-28,1,.06,4.36,j%2?'#55bcc4':'#60c6cd');if(Math.abs(j)>3)for(const d of [-1,1])slab(j,.15,-28+d*2.28,.98,.37,.38,stone);
+ }
+ for(let j=-5;j<=5;j++){const h=.08+.51*Math.cos(j*.29);slab(0,h,-28+j*.62,5.7,.26,.64,stone);for(const d of [-1,1]){slab(d*2.67,h+.45,-28+j*.62,.26,.95,.29,timber);slab(d*2.67,h+.94,-28+j*.62,.37,.16,.69,'#955b40')}
+ phys.boxes.add(makeBox(0,-28+j*.62,2.84,.31,0,y-.4,y+h+.13,true))}
+ mill.position.set(-10,y+2.6,-28);const wheel=ring(-10,2.6,-28,2.35,.19,timber);mill.attach(wheel);
+ for(let j=0;j<12;j++){const a=j*Math.PI/6;const rod=M.box(.16,4.62,.18,timber,0,0,0);rod.rotation.z=a;const blade=M.box(.75,.32,1.25,'#a8693e',2.41*Math.sin(a),2.41*Math.cos(a),0);blade.rotation.z=-a;mill.add(rod,blade)}
+ slab(-10,2.38,-30.6,5,5,3.7,'#eadcbd');for(const d of [-1,1])slab(-10+d*1.52,5.77,-30.6,3.85,.37,5,teal).rotation.z=-d*.55;
+ phys.boxes.add(makeBox(-10,-30.6,2.5,1.85,0,y-1,y+6,false));
+ const clock=-89;slab(0,13,clock,5,14,4.6,'#eddcb8');for(const d of [-1,1])slab(d*2.38,13,clock+2.28,.31,14,.25,timber);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(4.5,7,4),M.mat(teal));roof.position.set(0,y+23.4,clock);roof.rotation.y=Math.PI/4;tiles.add(roof);ring(0,17.36,clock+2.4,1.58,.16,gold);slab(0,17.95,clock+2.45,.16,1.38,.21,timber);slab(.47,17.1,clock+2.47,1.19,.15,.18,timber).rotation.z=-.49;
+ for(let j=0;j<12;j++){const a=j*Math.PI/6;slab(Math.sin(a)*1.25,17.36+Math.cos(a)*1.25,clock+2.43,.12,.31,.14,teal).rotation.z=-a;}
+ const pool=ring(0,.36,-46,2.54,.27,stone);pool.rotation.x=1.57;const water=new THREE.Mesh(new THREE.CircleGeometry(2.51,32),M.mat('#53bad2'));water.rotation.x=-1.57;water.position.set(0,y+.38,-46);tiles.add(water);
+ for(let j=0;j<8;j++){const a=j*.7854;const jet=ring(Math.sin(a)*1.46,.46,-46+Math.cos(a)*1.46,.86,.053,'#a4e9f4');jet.rotation.y=a+1.57;jet.scale.y=1.55}
+ for(const d of [-1,1]){
+  for(let j=0;j<10;j++){const u=d*(j+2.5);for(const z of [-38,-55])slab(u,.028,z,.97,.072,2.9,stone)}
+  for(const z of [-32,-41,-52,-60]){slab(d*4,2.31,z,.23,4.72,.23,timber);slab(d*4,4.87,z,.62,.67,.62,gold);banners.add(M.box(1.67,2.47,.09,d===1?teal:'#d25643',d*4,y+3.4,z+.19))}
+ }
+ return (dt:number)=>{mill.rotation.z-=dt*.46;banners.rotation.y=Math.sin(performance.now()*.002)*.028};
 }

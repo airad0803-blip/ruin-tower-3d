@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { clamp, groundH, inTown, mountainAmt } from "./terrain";
 import type { Physics } from "./physics";
-import { Telegraph } from "./fx";
 import { rbox } from "./models";
 
 export interface Target {
@@ -42,6 +41,7 @@ export const MOB_NAME = Object.fromEntries(Object.entries(SPEC).map(([k, v]) => 
 
 export type Camp = { x: number; z: number; kinds: MobKind[]; lv: number };
 export const CAMPS: Camp[] = [
+  {x:38,z:19,kinds:['alpha'],lv:3},
   { x: -30, z: 16, kinds: ["wolf", "wolf", "wolf"], lv: 1 },
   { x: 32, z: 44, kinds: ["goblin", "goblin", "shroom"], lv: 1 },
   { x: -46, z: 46, kinds: ["shroom", "goblin", "shroom"], lv: 2 },
@@ -74,6 +74,10 @@ export const CAMPS: Camp[] = [
   { x: -70, z: -168, kinds: ["knight", "knight", "swolf"], lv: 14 },
   { x: 34, z: -194, kinds: ["knight", "knight", "swolf", "swolf"], lv: 15 },
   { x: -36, z: -196, kinds: ["knight", "knight", "swolf"], lv: 15 },
+  { x:-137, z:34, kinds:['wisp','boar','lizard'], lv:6 },
+  { x:138, z:-54, kinds:['alpha','archer','golem'], lv:11 },
+  { x:-136, z:-175, kinds:['knight','swolf'], lv:15 },
+  { x:46, z:65, kinds:['goblin','wolf'], lv:3 },
 ];
 
 type Ctx = {
@@ -81,6 +85,7 @@ type Ctx = {
   phys: Physics;
   playerPos: THREE.Vector3;
   playerDown(): boolean;
+  impact(at:THREE.Vector3,region:number,color:string):void;
   hurtPlayer(dmg: number, from: THREE.Vector3, kind: string): void;
   burst(at: THREE.Vector3, color: string, n: number, speed: number, size?: number): void;
   onKill(m: Mob): void;
@@ -367,7 +372,7 @@ class Bar {
   }
 }
 
-type Spit = { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; dmg: number; tele: Telegraph; arc: number; color: string };
+type Spit = { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; dur: number; dmg: number; arc: number; color: string };
 
 export class Mob implements Target {
   spec: Spec;
@@ -384,40 +389,51 @@ export class Mob implements Target {
   flash = 0;
   radius: number;
   height: number;
+  oneShot=false;
   respawnT = 0;
+  detach(){this.rig.root.removeFromParent();this.bar.g.removeFromParent()}
+  attach(){this.c.scene.add(this.rig.root,this.bar.g)}
   private bar: Bar;
-  private tele: Telegraph;
-  private aura: THREE.Mesh | null = null;
   private wander = new THREE.Vector3();
   private kb = new THREE.Vector2();
   private walk = 0;
   private aim = new THREE.Vector3();
   private seen = false;
 
+  private followed=false;
   constructor(public kind: MobKind, public camp: Camp, public elite: boolean, private c: Ctx, private mobs: MobManager) {
     this.spec = SPEC[kind];
     this.lv = camp.lv + (elite ? 1 : 0);
     this.rig = makeRig(kind);
     const s = (elite ? 1.35 : 1) * (kind === "alpha" ? 1.3 : 1);
     this.rig.root.scale.setScalar(s);
+    const animal=['wolf','swolf','alpha','boar','lizard'].includes(kind),frost=kind==='swolf',mage=kind==='shroom'||kind==='wisp';
+    const pigment=frost?'#8ce8ff':elite?'#ffbb48':mage?'#c3ff89':animal?'#ffe4ad':'#ca573b';
+    for(const d of [-1,1])for(let j=0;j<(animal?3:2);j++){
+      const horn=new THREE.Mesh(new THREE.ConeGeometry(animal?.102:.14,mage?.44:.33+j*.072,5),new THREE.MeshLambertMaterial({color:pigment}));
+      horn.position.set(d*(.18+j*.064),kind==='boar'?-.08:mage?.31:.18,kind==='boar'?.49:-j*.15);horn.rotation.set(kind==='boar'?.79:-.44,0,-d*(mage?1.25:.33+j*.19));this.rig.head.add(horn);
+    }
+    if(animal)this.rig.body.scale.z=kind==='lizard'?1.42:1.17;
+    if(kind==='golem'||kind==='knight')this.rig.body.scale.x=1.32;
+    if(kind==='archer')this.rig.body.scale.y=1.22;
     this.radius = this.spec.radius * (elite ? 1.35 : 1);
     this.height = this.spec.height * (elite ? 1.35 : 1);
-    this.dmgMul = 1 + (this.lv - 1) * 0.055;
-    this.maxHp = this.hp = Math.round(this.spec.hp * (elite ? 3 : 1) * (1 + (this.lv - 1) * 0.09));
+    this.dmgMul = 1.53*(1+(this.lv-1)*.072);
+    this.maxHp = this.hp = Math.round(2.12*this.spec.hp * (elite ? 3 : 1) * (1 + (this.lv - 1) * 0.09));
     c.scene.add(this.rig.root);
     this.bar = new Bar(c.scene, elite, `Lv.${this.lv} ${this.name}`, elite ? "#ffd36b" : this.lv >= 12 ? "#d9c9ff" : this.lv >= 8 ? "#ffc29a" : this.lv >= 4 ? "#a8f0ee" : "#ffffff");
-    this.tele = new Telegraph(c.scene);
-    if (elite) {
-      this.aura = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 32), new THREE.MeshBasicMaterial({ color: "#ffc84a", transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
-      this.aura.rotation.x = -Math.PI / 2;
-      c.scene.add(this.aura);
+    if(this.rare)for(let j=-2;j<=2;j++){
+      const tuft=new THREE.Mesh(new THREE.OctahedronGeometry(.25),new THREE.MeshBasicMaterial({color:'#67fff4'}));
+      tuft.position.set(j*.16,1.25,.2);tuft.scale.y=2;tuft.rotation.z=-j*.32;this.rig.root.add(tuft);
     }
     this.spawn();
   }
 
   get alive() { return this.state !== "dead" && this.state !== "gone"; }
   get open() { return this.state === "recover" || this.state === "stagger"; }
-  get name() { return (this.elite ? "정예 " : "") + this.spec.name; }
+  hide(){this.rig.root.visible=false;this.bar.g.visible=false}
+  get rare(){return this.kind==='alpha'&&this.camp.x===38;}
+  get name() { if(this.rare)return '희귀 · 별빛 갈기';return (this.elite ? "정예 " : "") + this.spec.name; }
   get aggro() { return this.state === "chase" || this.state === "windup" || this.state === "strike" || this.state === "recover"; }
 
   spawn() {
@@ -436,7 +452,6 @@ export class Mob implements Target {
     this.rig.root.visible = true;
     this.rig.root.position.copy(this.pos);
     this.rig.body.rotation.set(0, 0, 0);
-    if (this.aura) this.aura.visible = true;
   }
 
   slowT = 0;
@@ -456,7 +471,6 @@ export class Mob implements Target {
     if (this.hp <= 0) {
       this.state = "dead";
       this.t = 0;
-      this.tele.hide();
       this.bar.g.visible = false;
       this.c.burst(this.pos.clone().setY(this.pos.y + 0.8), this.spec.blood, 18, 7, 0.22);
       this.c.onKill(this);
@@ -467,7 +481,6 @@ export class Mob implements Target {
     const attacking = this.state === "windup" || this.state === "strike";
     const tough = this.elite || !!this.spec.heavy;
     if (attacking ? kb >= 7 && !tough : !tough || kb >= 7) {
-      this.tele.hide();
       this.state = "stagger";
       this.t = 0;
     }
@@ -513,15 +526,14 @@ export class Mob implements Target {
     if (this.state === "dead") {
       r.body.rotation.z = Math.min(1, this.t * 4) * 1.4;
       r.root.position.y = this.pos.y - Math.max(0, this.t - 0.6) * 1.2;
-      if (this.aura) this.aura.visible = false;
-      if (this.t > 1.3) { this.state = "gone"; r.root.visible = false; this.respawnT = 60; }
+      if (this.t > 1.3) { this.state = "gone"; r.root.visible = false; this.respawnT = this.oneShot?Infinity:60; }
       return;
     }
     const p = c.playerPos, dx = p.x - this.pos.x, dz = p.z - this.pos.z, dist = Math.hypot(dx, dz);
     // far away and calm: skip the work and the drawing
     if (this.state === "idle" && dist > this.mobs.cull) { r.root.visible = false; this.bar.g.visible = false; return; }
     r.root.visible = true;
-    const down = c.playerDown();
+    const down = c.playerDown()||Math.hypot(p.x-Math.round(p.x/900)*900,p.z-44)<10||inTown(p.x,p.z);
     let move = 0;
     // knockback
     if (this.kb.lengthSq() > 0.01) {
@@ -529,6 +541,7 @@ export class Mob implements Target {
       this.kb.multiplyScalar(Math.pow(0.004, dt));
     }
 
+    if(down&&this.aggro){this.state="idle";this.wander.set(this.camp.x,0,this.camp.z)}
     switch (this.state) {
       case "idle": {
         if (Math.hypot(this.wander.x - this.pos.x, this.wander.z - this.pos.z) < 0.6 || this.t > 5) {
@@ -543,7 +556,7 @@ export class Mob implements Target {
           else this.wander.copy(this.pos);
         }
         if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.2 * dt);
-        if (!down && dist < s.aggro && Math.abs(p.y - this.pos.y) < 4) { this.wake(); this.mobs.alert(this.camp); }
+        if (!down && dist < (this.oneShot?s.aggro:Math.min(s.aggro,this.lv<=5?10:14)) && Math.abs(p.y - this.pos.y) < 4) { this.wake(); this.mobs.alert(this.camp); }
         break;
       }
       case "chase": {
@@ -561,10 +574,14 @@ export class Mob implements Target {
             const ox = this.pos.x - o.pos.x, oz = this.pos.z - o.pos.z, od = Math.hypot(ox, oz);
             if (od < 1.6 && od > 0.01) { sx += ox / od; sz += oz / od; }
           }
-          const sp = s.speed * want * (this.elite ? 1.1 : 1);
+          if(dist>2.5 && dist<9 && ['wolf','swolf','alpha'].includes(this.kind)){
+            const flank=this.camp.x>0?1.55:-1.55;
+            sx+=Math.cos(this.yaw)*flank; sz-=Math.sin(this.yaw)*flank;
+          }
+          const sp = s.speed * 1.15 * want * (this.elite ? 1.1 : 1);
           if (this.step((Math.sin(this.yaw) * sp + sx * 2) * dt, (Math.cos(this.yaw) * sp + sz * 2) * dt)) move = Math.abs(want);
         }
-        if (this.cd <= 0 && dist < s.reach && Math.abs(p.y - this.pos.y) < 3) {
+        if (this.cd <= 0 && dist < s.reach && Math.abs(p.y - this.pos.y) < 3 && this.mobs.turn()) {
           this.state = "windup";
           this.t = 0;
           if (s.ranged) this.aim.set(p.x, groundH(p.x, p.z), p.z);
@@ -574,18 +591,10 @@ export class Mob implements Target {
       case "windup": {
         const wind = s.wind * (this.elite ? 0.85 : 1);
         this.faceTo(s.ranged ? this.aim.x : p.x, s.ranged ? this.aim.z : p.z, s.ranged ? 4 : 2.2, dt);
-        const k = this.t / wind;
-        if (s.ranged) this.tele.show(this.aim.x, this.aim.y, this.aim.z, 1.5);
-        else {
-          const f = s.reach * 0.55;
-          this.tele.show(this.pos.x + Math.sin(this.yaw) * f, this.pos.y, this.pos.z + Math.cos(this.yaw) * f, s.reach * 0.6 + (this.elite ? 0.3 : 0));
-        }
-        this.tele.progress(Math.min(1, k), this.t);
         if (this.t >= wind) {
           this.state = "strike";
           this.t = 0;
           if (s.ranged) {
-            this.tele.hide();
             this.mobs.spit(this.pos.clone().setY(this.pos.y + this.height * 0.9), this.aim.clone(), Math.round(s.dmg * this.dmgMul * (this.elite ? 1.5 : 1)), s.shot!);
           }
         }
@@ -596,16 +605,19 @@ export class Mob implements Target {
           if (this.t < 0.2) this.step(Math.sin(this.yaw) * s.dash * dt, Math.cos(this.yaw) * s.dash * dt);
           if (this.t - dt < 0.12 && this.t >= 0.12) {
             const f = s.reach * 0.55, cx = this.pos.x + Math.sin(this.yaw) * f * 0.6, cz = this.pos.z + Math.cos(this.yaw) * f * 0.6;
+            c.impact(new THREE.Vector3(cx,this.pos.y,cz),-1,s.heavy?'#ffc067':'#ffe8ab');
             if (Math.hypot(p.x - cx, p.z - cz) < s.reach * 0.6 + 0.6 + (this.elite ? 0.3 : 0) && Math.abs(p.y - this.pos.y) < 1.8)
               c.hurtPlayer(Math.round(s.dmg * this.dmgMul * (this.elite ? 1.6 : 1)), this.pos, s.heavy ? "heavy" : "light");
-            this.tele.hide();
           }
         }
         if (this.t > 0.3) { this.state = "recover"; this.t = 0; }
         break;
       }
       case "recover":
-        if (this.t > 0.55) { this.state = "chase"; this.t = 0; this.cd = s.cd * (0.7 + Math.random() * 0.6); }
+        if(!s.ranged && !this.followed && this.t>=.23 && this.t-dt<.23 && dist<s.reach*1.2 && !down && Math.random()<.28&&this.mobs.turn()){
+          this.followed=true;this.state='windup';this.t=0;break;
+        }
+        if (this.t > 0.55) { this.state = "chase"; this.t = 0; this.followed=false; this.cd = .85 * s.cd * (0.7 + Math.random() * 0.6); }
         break;
       case "stagger":
         if (this.t > 0.32) { this.state = "chase"; this.t = 0; this.cd = Math.max(this.cd, 0.4); }
@@ -633,16 +645,12 @@ export class Mob implements Target {
       armX = 0.4;
       squash = 1.2;
     } else if (this.state === "stagger") lean = -0.3;
-    r.body.rotation.x = lean;
+    r.body.rotation.x = lean+(s.heavy&&this.state==='windup'?.45:0);
     if (r.arm) r.arm.rotation.x = armX;
     if (this.kind === "shroom") { r.body.scale.set(2 - squash, squash, 2 - squash); r.body.position.y = Math.abs(Math.sin(this.walk)) * 0.1; }
     else if (r.float) { r.body.position.y = r.baseY + Math.sin(this.t * 2.4 + this.camp.x) * 0.15; r.body.scale.setScalar(2 - squash * 0.9 - 0.1 + (squash - 1) * 0.1); }
     else if (legs.length === 4) r.body.position.y = r.baseY + (this.state === "strike" ? 0.25 : 0);
 
-    if (this.aura) {
-      this.aura.position.set(this.pos.x, this.pos.y + 0.06, this.pos.z);
-      this.aura.scale.setScalar(this.radius * 1.6 + Math.sin(this.t * 4) * 0.08);
-    }
     const bar = this.bar.g;
     bar.visible = (this.seen || dist < 20) && dist < 40 && cam.position.distanceTo(bar.position.set(this.pos.x, this.pos.y + this.height + 0.55, this.pos.z)) > 3.2;
     if (bar.visible) {
@@ -661,14 +669,47 @@ export class MobManager {
   private spitMats = new Map<string, THREE.MeshBasicMaterial>();
 
   constructor(private c: Ctx) {
-    for (const camp of CAMPS) {
-      const eliteAt = Math.random() < 0.45 ? Math.floor(Math.random() * camp.kinds.length) : -1;
-      camp.kinds.forEach((k, i) => this.list.push(new Mob(k, camp, i === eliteAt, c, this)));
+    this.enter(0);
+  }
+  challenge(x:number,z:number,level:number,count:number){
+    const kinds:MobKind[]=level>10?['knight','lizard','archer','swolf']:level>5?['boar','wolf','shroom','archer']:['wolf','goblin','wolf'];
+    const camp={x,z,kinds,lv:level};
+    return Array.from({length:count},(_,i)=>{const m=new Mob(kinds[i%kinds.length],camp,i===0&&level>=8,this.c,this);m.oneShot=true;m.wake();this.list.push(m);return m});
+  }
+  private zones=new Map<number,Mob[]>();
+  private gate=0;
+  private alarm=false;
+  private supportCooldown=0;
+  campAlarm?:THREE.Mesh;
+  turn(){if(this.gate>0)return false;this.gate=this.list.length<34?.52:.38;return true}
+  enter(id:number){
+    if(this.zones.get(id)===this.list)return;
+    this.calm();for(const m of this.list){m.hide();m.detach()}
+    for(const s of this.spits)this.c.scene.remove(s.mesh);this.spits=[];
+    if(this.campAlarm)this.c.scene.remove(this.campAlarm);
+    this.alarm=id>0;this.supportCooldown=0;
+    if(id){const marker=new THREE.Mesh(new THREE.OctahedronGeometry(.72),new THREE.MeshBasicMaterial({color:'#ff6459'}));const x=id*900+13;marker.position.set(x,groundH(x,24)+1.35,24);this.c.scene.add(marker);this.campAlarm=marker}
+    if(this.zones.has(id)){this.list=this.zones.get(id)!;for(const m of this.list)m.attach();return}
+    this.list=[];this.zones.set(id,this.list);
+    const local:MobKind[][]=[[],['golem','goblin','archer','wolf'],['swolf','swolf','wisp','knight'],['boar','shroom','archer','lizard'],['lizard','wisp','golem','archer'],['knight','swolf','wisp','archer'],['golem','wolf','archer'],['boar','goblin','shroom'],['knight','wisp','swolf']];
+    const tier=[0,4,6,8,10,13,7,11,15][id];
+    const packs:Camp[]=id?[[-28,30],[28,30],[-41,7],[40,6],[-14,5],[13,-7],[-40,-19],[41,-22]].map(([x,z],j)=>{
+      const count=tier<6?3+j%2:tier<10?4+j%3:j>=5?6+j%4:5;
+      const pool=local[id];return {x:id*900+x,z,lv:tier+j%2,kinds:Array.from({length:count},(_,i)=>pool[(j+i)%pool.length])};
+    }):CAMPS.filter(c=>Math.abs(c.x)<=68&&c.z>=-110&&c.z<=48&&!inTown(c.x,c.z));
+    for(const [j,camp] of packs.entries()){
+      const group=camp.kinds.slice();while(group.length<3)group.push(j%2?'wolf':'goblin');
+      group.forEach((k,i)=>this.list.push(new Mob(k,camp,i===0&&(camp.x===38||j>=5),this.c,this)));
     }
   }
-
+  disarm(){if(!this.alarm)return false;this.alarm=false;if(this.campAlarm)this.c.scene.remove(this.campAlarm);return true}
   alert(camp: { x: number; z: number }) {
-    for (const m of this.list) if (m.camp === camp && m.alive) m.wake();
+    let reinforcements=this.supportCooldown>0?0:2;
+    for(const m of this.list){
+      if(!m.alive||m.aggro)continue;
+      if(m.camp===camp)m.wake();
+      else if(this.alarm&&reinforcements&&camp.z<20&&Math.hypot(camp.x-m.camp.x,camp.z-m.camp.z)<28&&m.pos.distanceTo(this.c.playerPos)<24){m.wake();this.supportCooldown=14;reinforcements--}
+    }
   }
 
   spit(from: THREE.Vector3, to: THREE.Vector3, dmg: number, shot: NonNullable<Spec["shot"]>) {
@@ -679,13 +720,18 @@ export class MobManager {
     if (shot.arc < 1) mesh.scale.z = shot.size * 4;
     mesh.position.copy(from);
     this.c.scene.add(mesh);
-    const tele = new Telegraph(this.c.scene);
-    tele.show(to.x, to.y, to.z, 1.5);
-    this.spits.push({ mesh, from, to, t: 0, dur: (0.75 + from.distanceTo(to) * 0.025) / shot.speed, dmg, tele, arc: shot.arc, color: shot.color });
+    this.spits.push({ mesh, from, to, t: 0, dur: (0.75 + from.distanceTo(to) * 0.025) / shot.speed, dmg, arc: shot.arc, color: shot.color });
   }
 
   update(dt: number, cam: THREE.Camera) {
-    for (const m of this.list) m.update(dt, cam);
+    this.gate-=dt;this.supportCooldown-=dt;
+    if(this.alarm&&this.campAlarm)this.campAlarm.rotation.y+=dt*2;
+    for(let i=this.list.length-1;i>=0;i--){
+      const m=this.list[i];
+      if(m.oneShot&&m.state==='gone'){m.detach();this.list.splice(i,1);continue}
+      if(m.state==='idle'&&m.pos.distanceToSquared(this.c.playerPos)>Math.min(this.cull,49)**2){m.hide();continue}
+      m.update(dt,cam);
+    }
     const p = this.c.playerPos;
     for (let i = this.spits.length - 1; i >= 0; i--) {
       const s = this.spits[i];
@@ -694,13 +740,11 @@ export class MobManager {
       s.mesh.position.lerpVectors(s.from, s.to, k);
       s.mesh.position.y += Math.sin(k * Math.PI) * s.arc;
       if (s.arc < 1) s.mesh.lookAt(s.to); else s.mesh.rotation.x += dt * 9;
-      s.tele.progress(k, s.t);
       if (k >= 1) {
+        this.c.impact(s.to,-1,s.color);
         this.c.burst(s.to.clone().setY(s.to.y + 0.3), s.color, 14, 5, 0.18);
         if (Math.hypot(p.x - s.to.x, p.z - s.to.z) < 1.6 && Math.abs(p.y - s.to.y) < 1.6) this.c.hurtPlayer(s.dmg, s.to, "light");
         this.c.scene.remove(s.mesh);
-        s.tele.hide();
-        this.c.scene.remove(s.tele.g);
         this.spits.splice(i, 1);
       }
     }

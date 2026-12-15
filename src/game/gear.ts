@@ -26,14 +26,13 @@ const TIER_CUT = [0, 0.12, 0.24, 0.35, 0.45];
 export function pieceCut(slot: Slot, tier: number) { return SLOT_W[slot] * TIER_CUT[tier]; }
 export function damageCut(g: Gear) { return SLOTS.reduce((s, k) => s + pieceCut(k, g[k]), 0); }
 
-const HIDE_COST: Record<Slot, number> = { head: 3, body: 5, legs: 4, feet: 2 };
 const GOLD_BASE = [0, 15, 50, 130, 300];
 const GOLD_K: Record<Slot, number> = { head: 1, body: 1.5, legs: 1.2, feet: 0.8 };
-export function craftCost(slot: Slot, tier: number) {
-  return { hide: tier - 1, hides: HIDE_COST[slot] + (tier - 1), gold: Math.round(GOLD_BASE[tier] * GOLD_K[slot] / 5) * 5 };
+export function clothingPrice(slot: Slot, tier: number) {
+  return { gold: Math.round(GOLD_BASE[tier] * GOLD_K[slot] / 5) * 5 };
 }
 
-export const FUSE_GOLD = [30, 120, 400];
+
 export const WEAPON_PRICE = [6, 25, 80, 260];
 export const HIDE_PRICE = [3, 6, 10, 16];
 export const WOOD_PRICE = 1;

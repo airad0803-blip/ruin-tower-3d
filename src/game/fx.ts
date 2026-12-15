@@ -3,6 +3,41 @@ import * as THREE from "three";
 type P = { m: THREE.Mesh; v: THREE.Vector3; life: number; max: number; grav: number; spin: number };
 
 export class Fx {
+  low=false;
+  private shard=new THREE.OctahedronGeometry(1);
+  impact(at:THREE.Vector3,region:number,color:string){
+    const origin=at.clone();origin.y+=.1;
+    this.burst(origin,color,region<0?5:14,region===2?9:5,.13,15,.38);
+  }
+  streak(from:THREE.Vector3,to:THREE.Vector3,color:string,width=.08,life=.22){
+    const m=new THREE.Mesh(this.shard,new THREE.MeshBasicMaterial({color,transparent:true,depthWrite:false}));
+    m.position.lerpVectors(from,to,.5);m.lookAt(to);m.scale.set(width,width,from.distanceTo(to)/2);
+    this.scene.add(m);this.beams.push({m,life,max:life});
+  }
+  flourish(at:THREE.Vector3,color:string,yaw:number,kind:string){
+    const x=Math.cos(yaw),z=Math.sin(yaw);
+    const pt=(side:number,h:number,d:number)=>new THREE.Vector3(at.x+x*side+z*d,at.y+h,at.z-z*side+x*d);
+    if(['staff','ice','book'].includes(kind)){
+      for(let i=-2;i<=2;i++){
+        const k=kind==='ice'?1.6:.34;
+        this.streak(pt(i*k,0,.3),pt(i*k*1.35,kind==='ice'?2.7-Math.abs(i)*.51:1.2,1.2),i%2?color:'#eaffff',kind==='ice'?.32:.09,.36);
+      }
+    }else if(['harp','song','horn'].includes(kind)){
+      for(let j=-2;j<=2;j++){
+        const h=.7+Math.abs(j)*.38;
+        this.streak(pt(j*.52,h,.45),pt(j*.52,h+.6,.45),color,.055,.48);
+        this.streak(pt(j*.52-.32,h-.1,.45),pt(j*.52+.05,h,.45),'#fff2ba',.14,.48);
+      }
+    }else if(['shield','aegis','guard','bladeguard','charge'].includes(kind)){
+      for(let i=-2;i<=2;i++)this.streak(pt(i*.52,.15,.82),pt(i*.55,2.55-.3*Math.abs(i),.98),color,.28,.43);
+    }else if(kind==='rain'||kind==='eruption'){
+      for(let i=-2;i<=2;i++)this.streak(pt(i*.88+.4,kind==='rain'?6:0,i%2),pt(i*.88,kind==='rain'?.1:3.1-Math.abs(i)*.69,i%2),color,kind==='rain'?.09:.29,.34);
+    }else if(['dual','moon','dagger','blink','katana'].includes(kind)){
+      for(const d of [-1,1])this.streak(pt(-d*1.5,.26,1),pt(d*1.5,2.22,1.54),color,.11,.16);
+    }else{
+      for(let j=-1;j<=1;j++)this.streak(pt(j*.44,.7+j*.22,-.9),pt(j*.71,1.13+j*.31,2.8-Math.abs(j)*.9),j===0?'#fff6cb':color,.09,.19);
+    }
+  }
   private parts: P[] = [];
   private pool: THREE.Mesh[] = [];
   private geo = new THREE.BoxGeometry(1, 1, 1);
@@ -12,6 +47,7 @@ export class Fx {
   constructor(private scene: THREE.Scene, private overlay: HTMLElement) {}
 
   burst(at: THREE.Vector3, color: string, n: number, speed: number, size = 0.15, grav = 18, life = 0.6) {
+    if(this.low)n=Math.ceil(n*.4);
     for (let i = 0; i < n; i++) {
       const m = this.pool.pop() ?? new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ transparent: true }));
       (m.material as THREE.MeshBasicMaterial).color.set(color);
@@ -25,18 +61,6 @@ export class Fx {
       const l = life * (0.7 + Math.random() * 0.6);
       this.parts.push({ m, v, life: l, max: l, grav, spin: (Math.random() - 0.5) * 12 });
     }
-  }
-
-  private rings: { m: THREE.Mesh; life: number; r: number }[] = [];
-  private ringGeo = new THREE.RingGeometry(0.82, 1, 40);
-
-  /** flat shockwave on the ground */
-  ring(at: THREE.Vector3, r: number, color: string) {
-    const m = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.copy(at);
-    this.scene.add(m);
-    this.rings.push({ m, life: 0.45, r });
   }
 
   private beams: { m: THREE.Mesh; life: number; max: number }[] = [];
@@ -95,14 +119,6 @@ export class Fx {
       (g.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, g.life / g.max);
       if (g.life <= 0) { this.scene.remove(g.m); (g.m.material as THREE.Material).dispose(); this.beams.splice(i, 1); }
     }
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const g = this.rings[i];
-      g.life -= dt;
-      const k = 1 - Math.max(0, g.life) / 0.45;
-      g.m.scale.setScalar(0.4 + g.r * k);
-      (g.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9;
-      if (g.life <= 0) { this.scene.remove(g.m); (g.m.material as THREE.Material).dispose(); this.rings.splice(i, 1); }
-    }
     for (let i = this.texts.length - 1; i >= 0; i--) {
       const t = this.texts[i];
       t.life -= dt;
@@ -114,56 +130,5 @@ export class Fx {
       t.el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px) scale(${k < 0.15 ? 0.6 + k * 4 : 1.2 - k * 0.3})`;
       t.el.style.opacity = String(Math.min(1, t.life * 3));
     }
-  }
-}
-
-/** red ground marker: outline + fill that grows as the attack charges */
-export class Telegraph {
-  g = new THREE.Group();
-  private fill: THREE.Mesh;
-  private ring: THREE.Mesh;
-  constructor(scene: THREE.Scene, ringShape = false) {
-    const mk = (geo: THREE.BufferGeometry, op: number) => {
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: "#ff3b2f", transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-      m.rotation.x = -Math.PI / 2;
-      return m;
-    };
-    this.ring = mk(new THREE.RingGeometry(0.93, 1, 40), 0.9);
-    this.fill = mk(ringShape ? new THREE.RingGeometry(0.0, 1, 40) : new THREE.CircleGeometry(1, 40), 0.35);
-    this.g.add(this.ring, this.fill);
-    this.g.visible = false;
-    scene.add(this.g);
-  }
-  show(x: number, y: number, z: number, r: number) {
-    this.g.position.set(x, y + 0.06, z);
-    this.g.scale.setScalar(r);
-    this.g.visible = true;
-  }
-  progress(k: number, t: number) {
-    this.fill.scale.setScalar(Math.max(0.02, k));
-    (this.fill.material as THREE.MeshBasicMaterial).opacity = 0.25 + k * 0.3;
-    (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * Math.sin(t * 30) * (k > 0.7 ? 1 : 0.3);
-  }
-  hide() { this.g.visible = false; }
-}
-
-/** short-lived expanding ring (impact wave / slash arc) */
-export class Wave {
-  m: THREE.Mesh;
-  life = 0;
-  constructor(scene: THREE.Scene, color: string, inner = 0.85, theta = Math.PI * 2) {
-    this.m = new THREE.Mesh(new THREE.RingGeometry(inner, 1, 48, 1, 0, theta), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    this.m.visible = false;
-    scene.add(this.m);
-  }
-  fire(dur: number) { this.life = dur; this.max = dur; this.m.visible = true; }
-  max = 1;
-  update(dt: number, r0: number, r1: number) {
-    if (this.life <= 0) return;
-    this.life -= dt;
-    const k = 1 - Math.max(0, this.life) / this.max;
-    this.m.scale.setScalar(r0 + (r1 - r0) * k);
-    (this.m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.9;
-    if (this.life <= 0) this.m.visible = false;
   }
 }
